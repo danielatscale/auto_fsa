@@ -1,0 +1,8 @@
+unique_name: Avg Days of Supply
+object_type: metric
+label: Avg Days of Supply
+calculation_method: average
+dataset: FACT_PART_INVENTORY_SNAPSHOT
+column: DAYS_OF_SUPPLY
+folder: Inventory
+unrelated_dimensions_handling: repeat

@@ -1,0 +1,9 @@
+unique_name: Completion Rate YoY
+object_type: metric_calc
+label: Completion Rate YoY
+expression: "CASE WHEN ISEMPTY([Measures].[Completion Rate]) THEN NULL\nELSE (ParallelPeriod([Completion\
+  \ Date Dimension].[Completion Date Hierarchy].[Completion Year], 1,\n          \
+  \           [Completion Date Dimension].[Completion Date Hierarchy].CurrentMember),\n\
+  \      [Measures].[Completion Rate])\nEND"
+folder: Time Intelligence
+format: percent

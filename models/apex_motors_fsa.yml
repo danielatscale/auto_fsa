@@ -1,0 +1,170 @@
+unique_name: apex_motors_fsa
+object_type: model
+label: Apex Motors FSA
+description: 'Multi-fact AtScale model for Apex Motors FSA analytics: recall completion,
+  parts requirements, dealer inventory, and supplier performance.'
+visible: true
+relationships:
+- unique_name: fsa_vehicle_launched_date
+  from:
+    dataset: FACT_FSA_VEHICLE
+    join_columns:
+    - LAUNCHED_DATE_ID
+  to:
+    dimension: Date Dimension
+    level: Day
+  role_play: Launched {0}
+- unique_name: fsa_vehicle_notification_date
+  from:
+    dataset: FACT_FSA_VEHICLE
+    join_columns:
+    - NOTIFICATION_DATE_ID
+  to:
+    dimension: Date Dimension
+    level: Day
+  role_play: Notification {0}
+- unique_name: fsa_vehicle_scheduled_date
+  from:
+    dataset: FACT_FSA_VEHICLE
+    join_columns:
+    - SCHEDULED_DATE_ID
+  to:
+    dimension: Date Dimension
+    level: Day
+  role_play: Scheduled {0}
+- unique_name: fsa_vehicle_completion_date
+  from:
+    dataset: FACT_FSA_VEHICLE
+    join_columns:
+    - COMPLETION_DATE_ID
+  to:
+    dimension: Date Dimension
+    level: Day
+  role_play: Completion {0}
+- unique_name: fsa_vehicle_fsa_campaign
+  from:
+    dataset: FACT_FSA_VEHICLE
+    join_columns:
+    - FSA_CAMPAIGN_ID
+  to:
+    dimension: FSA Campaign Dimension
+    level: Campaign Code
+- unique_name: fsa_vehicle_vehicle
+  from:
+    dataset: FACT_FSA_VEHICLE
+    join_columns:
+    - VEHICLE_ID
+  to:
+    dimension: Vehicle Dimension
+    level: VIN
+- unique_name: fsa_vehicle_dealer
+  from:
+    dataset: FACT_FSA_VEHICLE
+    join_columns:
+    - DEALER_ID
+  to:
+    dimension: Dealer Dimension
+    level: Dealer Name
+- unique_name: fsa_part_req_as_of_date
+  from:
+    dataset: FACT_FSA_PART_REQUIREMENT
+    join_columns:
+    - AS_OF_DATE_ID
+  to:
+    dimension: Date Dimension
+    level: Day
+  role_play: As Of {0}
+- unique_name: fsa_part_req_fsa_campaign
+  from:
+    dataset: FACT_FSA_PART_REQUIREMENT
+    join_columns:
+    - FSA_CAMPAIGN_ID
+  to:
+    dimension: FSA Campaign Dimension
+    level: Campaign Code
+- unique_name: fsa_part_req_part
+  from:
+    dataset: FACT_FSA_PART_REQUIREMENT
+    join_columns:
+    - PART_ID
+  to:
+    dimension: Part Dimension
+    level: Part Name
+- unique_name: inv_snapshot_snapshot_date
+  from:
+    dataset: FACT_PART_INVENTORY_SNAPSHOT
+    join_columns:
+    - SNAPSHOT_DATE_ID
+  to:
+    dimension: Date Dimension
+    level: Day
+  role_play: Snapshot {0}
+- unique_name: inv_snapshot_dealer
+  from:
+    dataset: FACT_PART_INVENTORY_SNAPSHOT
+    join_columns:
+    - DEALER_ID
+  to:
+    dimension: Dealer Dimension
+    level: Dealer Name
+- unique_name: inv_snapshot_part
+  from:
+    dataset: FACT_PART_INVENTORY_SNAPSHOT
+    join_columns:
+    - PART_ID
+  to:
+    dimension: Part Dimension
+    level: Part Name
+metrics:
+- unique_name: Affected VIN Count
+  folder: FSA Completion
+- unique_name: Completed VIN Count
+  folder: FSA Completion
+- unique_name: Open VIN Count
+  folder: FSA Completion
+- unique_name: Scheduled VIN Count
+  folder: FSA Completion
+- unique_name: In Progress VIN Count
+  folder: FSA Completion
+- unique_name: Avg Days to Completion
+  folder: FSA Completion
+- unique_name: Avg Days Since Launch
+  folder: FSA Completion
+- unique_name: FSA Vehicle Row Count
+  folder: FSA Completion
+- unique_name: Completion Rate
+  folder: FSA Completion
+- unique_name: Total Parts Required
+  folder: Parts Planning
+- unique_name: Avg Qty Per Vehicle
+  folder: Parts Planning
+- unique_name: Avg Estimated Lead Time
+  folder: Parts Planning
+- unique_name: On Hand Inventory
+  folder: Inventory
+- unique_name: On Order Quantity
+  folder: Inventory
+- unique_name: Allocated Quantity
+  folder: Inventory
+- unique_name: Avg Days of Supply
+  folder: Inventory
+- unique_name: Stockout Risk Count
+  folder: Inventory
+- unique_name: Affected VIN Count YoY
+  folder: Time Intelligence
+- unique_name: Affected VIN Count YTD
+  folder: Time Intelligence
+- unique_name: Completed VIN Count YoY
+  folder: Time Intelligence
+- unique_name: Completed VIN Count YTD
+  folder: Time Intelligence
+- unique_name: Completion Rate YoY
+  folder: Time Intelligence
+- unique_name: Completion Rate Prior Period
+  folder: Time Intelligence
+- unique_name: Total Parts Required Prior Period
+  folder: Time Intelligence
+- unique_name: On Hand Inventory Prior Snapshot
+  folder: Time Intelligence
+- unique_name: Avg Days of Supply Prior Snapshot
+  folder: Time Intelligence

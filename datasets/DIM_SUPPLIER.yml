@@ -1,0 +1,20 @@
+unique_name: DIM_SUPPLIER
+object_type: dataset
+label: Supplier
+connection_id: apex_motors_snowflake
+table: DIM_SUPPLIER
+columns:
+- name: SUPPLIER_ID
+  data_type: long
+- name: SUPPLIER_NAME
+  data_type: string
+- name: SUPPLIER_COUNTRY
+  data_type: string
+- name: SUPPLIER_TIER
+  data_type: string
+- name: CAPACITY_SCORE
+  data_type: long
+- name: ON_TIME_DELIVERY_RATE
+  data_type: double
+- name: CONTRACT_START_DATE
+  data_type: datetime

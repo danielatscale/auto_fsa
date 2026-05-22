@@ -1,0 +1,8 @@
+unique_name: Affected VIN Count YTD
+object_type: metric_calc
+label: Affected VIN Count YTD
+expression: "CASE WHEN ISEMPTY([Measures].[Affected VIN Count]) THEN NULL\nELSE Aggregate(PeriodsToDate([Launched\
+  \ Date Dimension].[Launched Date Hierarchy].[Launched Year],\n                 \
+  \            [Launched Date Dimension].[Launched Date Hierarchy].CurrentMember),\n\
+  \               [Measures].[Affected VIN Count])\nEND"
+folder: Time Intelligence

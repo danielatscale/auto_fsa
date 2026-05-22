@@ -1,0 +1,11 @@
+unique_name: Completion Rate
+object_type: metric_calc
+label: Completion Rate
+expression: 'CASE WHEN ISEMPTY([Measures].[Affected VIN Count]) OR [Measures].[Affected
+  VIN Count] = 0 THEN NULL
+
+  ELSE [Measures].[Completed VIN Count] / [Measures].[Affected VIN Count]
+
+  END'
+folder: FSA Completion
+format: percent

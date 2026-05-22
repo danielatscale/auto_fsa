@@ -1,0 +1,8 @@
+unique_name: Avg Estimated Lead Time
+object_type: metric
+label: Avg Estimated Lead Time Days
+calculation_method: average
+dataset: FACT_FSA_PART_REQUIREMENT
+column: ESTIMATED_LEAD_TIME_DAYS
+folder: Parts Planning
+unrelated_dimensions_handling: repeat

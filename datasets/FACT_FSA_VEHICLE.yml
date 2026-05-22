@@ -1,0 +1,40 @@
+unique_name: FACT_FSA_VEHICLE
+object_type: dataset
+label: FSA Vehicle
+connection_id: apex_motors_snowflake
+table: FACT_FSA_VEHICLE
+columns:
+- name: FSA_VEHICLE_ID
+  data_type: long
+- name: FSA_CAMPAIGN_ID
+  data_type: long
+- name: VEHICLE_ID
+  data_type: long
+- name: DEALER_ID
+  data_type: long
+- name: LAUNCHED_DATE_ID
+  data_type: long
+- name: NOTIFICATION_DATE_ID
+  data_type: long
+- name: SCHEDULED_DATE_ID
+  data_type: long
+- name: COMPLETION_DATE_ID
+  data_type: long
+- name: COMPLETION_STATUS
+  data_type: string
+- name: DAYS_SINCE_LAUNCH
+  data_type: long
+- name: DAYS_TO_COMPLETION
+  data_type: long
+- name: IS_COMPLETED
+  data_type: long
+  sql: CASE WHEN COMPLETION_STATUS = 'Completed' THEN 1 ELSE 0 END
+- name: IS_OPEN
+  data_type: long
+  sql: CASE WHEN COMPLETION_STATUS = 'Open' THEN 1 ELSE 0 END
+- name: IS_SCHEDULED
+  data_type: long
+  sql: CASE WHEN COMPLETION_STATUS = 'Scheduled' THEN 1 ELSE 0 END
+- name: IS_IN_PROGRESS
+  data_type: long
+  sql: CASE WHEN COMPLETION_STATUS = 'In-Progress' THEN 1 ELSE 0 END

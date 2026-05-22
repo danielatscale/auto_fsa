@@ -1,0 +1,116 @@
+unique_name: Vehicle Dimension
+object_type: dimension
+label: Vehicle Dimension
+type: standard
+hierarchies:
+- unique_name: Vehicle Hierarchy
+  label: Vehicle Hierarchy
+  folder: Vehicle Attributes
+  filter_empty: 'yes'
+  levels:
+  - unique_name: Vehicle Class
+  - unique_name: Model Name
+  - unique_name: Model Year
+  - unique_name: VIN
+level_attributes:
+- unique_name: Vehicle Class
+  label: Vehicle Class
+  dataset: DIM_VEHICLE_MODEL
+  key_columns:
+  - VEHICLE_CLASS
+  name_column: VEHICLE_CLASS
+  sort_column: VEHICLE_CLASS
+  folder: Vehicle Attributes
+- unique_name: Model Name
+  label: Model Name
+  dataset: DIM_VEHICLE_MODEL
+  key_columns:
+  - MODEL_ID
+  name_column: MODEL_NAME
+  sort_column: MODEL_NAME
+  is_unique_key: true
+  folder: Vehicle Attributes
+  secondary_attributes:
+  - unique_name: Vehicle Segment
+    label: Segment
+    folder: Vehicle Attributes
+    dataset: DIM_VEHICLE_MODEL
+    key_columns:
+    - MODEL_ID
+    name_column: SEGMENT
+    sort_column: SEGMENT
+  - unique_name: Model Launch Year
+    label: Model Launch Year
+    folder: Vehicle Attributes
+    dataset: DIM_VEHICLE_MODEL
+    key_columns:
+    - MODEL_ID
+    name_column: LAUNCH_YEAR
+    sort_column: LAUNCH_YEAR
+- unique_name: Model Year
+  label: Model Year
+  dataset: DIM_VEHICLE
+  key_columns:
+  - MODEL_ID
+  - MODEL_YEAR
+  name_column: MODEL_YEAR
+  sort_column: MODEL_YEAR
+  folder: Vehicle Attributes
+- unique_name: VIN
+  label: VIN
+  dataset: DIM_VEHICLE
+  key_columns:
+  - VEHICLE_ID
+  name_column: VIN
+  sort_column: VIN
+  is_unique_key: true
+  folder: Vehicle Attributes
+  secondary_attributes:
+  - unique_name: Assembly Plant
+    label: Assembly Plant
+    folder: Vehicle Attributes
+    dataset: DIM_VEHICLE
+    key_columns:
+    - VEHICLE_ID
+    name_column: ASSEMBLY_PLANT
+    sort_column: ASSEMBLY_PLANT
+  - unique_name: Engine Type
+    label: Engine Type
+    folder: Vehicle Attributes
+    dataset: DIM_VEHICLE
+    key_columns:
+    - VEHICLE_ID
+    name_column: ENGINE_TYPE
+    sort_column: ENGINE_TYPE
+  - unique_name: Transmission Type
+    label: Transmission Type
+    folder: Vehicle Attributes
+    dataset: DIM_VEHICLE
+    key_columns:
+    - VEHICLE_ID
+    name_column: TRANSMISSION_TYPE
+    sort_column: TRANSMISSION_TYPE
+  - unique_name: Trim Level
+    label: Trim Level
+    folder: Vehicle Attributes
+    dataset: DIM_VEHICLE
+    key_columns:
+    - VEHICLE_ID
+    name_column: TRIM_LEVEL
+    sort_column: TRIM_LEVEL
+  - unique_name: Color
+    label: Color
+    folder: Vehicle Attributes
+    dataset: DIM_VEHICLE
+    key_columns:
+    - VEHICLE_ID
+    name_column: COLOR
+    sort_column: COLOR
+relationships:
+- from:
+    dataset: DIM_VEHICLE
+    join_columns:
+    - MODEL_ID
+  to:
+    level: Model Name
+  type: snowflake

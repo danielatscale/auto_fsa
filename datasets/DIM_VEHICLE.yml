@@ -1,0 +1,28 @@
+unique_name: DIM_VEHICLE
+object_type: dataset
+label: Vehicle
+connection_id: apex_motors_snowflake
+table: DIM_VEHICLE
+columns:
+- name: VEHICLE_ID
+  data_type: long
+- name: VIN
+  data_type: string
+- name: MODEL_ID
+  data_type: long
+- name: MODEL_YEAR
+  data_type: long
+- name: PRODUCTION_DATE
+  data_type: datetime
+- name: ASSEMBLY_PLANT
+  data_type: string
+- name: ENGINE_TYPE
+  data_type: string
+- name: TRANSMISSION_TYPE
+  data_type: string
+- name: TRIM_LEVEL
+  data_type: string
+- name: COLOR
+  data_type: string
+- name: ORIGINATING_DEALER_ID
+  data_type: long

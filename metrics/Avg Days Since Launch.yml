@@ -1,0 +1,8 @@
+unique_name: Avg Days Since Launch
+object_type: metric
+label: Avg Days Since Launch
+calculation_method: average
+dataset: FACT_FSA_VEHICLE
+column: DAYS_SINCE_LAUNCH
+folder: FSA Completion
+unrelated_dimensions_handling: repeat

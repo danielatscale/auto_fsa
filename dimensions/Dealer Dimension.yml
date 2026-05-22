@@ -1,0 +1,100 @@
+unique_name: Dealer Dimension
+object_type: dimension
+label: Dealer Dimension
+type: standard
+hierarchies:
+- unique_name: Dealer Geography Hierarchy
+  label: Dealer Geography Hierarchy
+  folder: Dealer Attributes
+  filter_empty: 'yes'
+  levels:
+  - unique_name: Region
+  - unique_name: State
+  - unique_name: Geography Key
+    is_hidden: true
+  - unique_name: Dealer Name
+level_attributes:
+- unique_name: Region
+  label: Region
+  dataset: DIM_GEOGRAPHY
+  key_columns:
+  - REGION
+  name_column: REGION
+  sort_column: REGION
+  folder: Dealer Attributes
+- unique_name: State
+  label: State
+  dataset: DIM_GEOGRAPHY
+  key_columns:
+  - STATE
+  name_column: STATE
+  sort_column: STATE
+  folder: Dealer Attributes
+  secondary_attributes:
+  - unique_name: County
+    label: County
+    folder: Dealer Attributes
+    dataset: DIM_GEOGRAPHY
+    key_columns:
+    - STATE
+    name_column: COUNTY
+    sort_column: COUNTY
+  - unique_name: Zip
+    label: Zip
+    folder: Dealer Attributes
+    dataset: DIM_GEOGRAPHY
+    key_columns:
+    - STATE
+    name_column: ZIP
+    sort_column: ZIP
+- unique_name: Geography Key
+  label: Geography Key
+  dataset: DIM_GEOGRAPHY
+  key_columns:
+  - GEOGRAPHY_ID
+  name_column: GEOGRAPHY_ID
+  sort_column: GEOGRAPHY_ID
+  is_unique_key: true
+  is_hidden: true
+- unique_name: Dealer Name
+  label: Dealer Name
+  dataset: DIM_DEALER
+  key_columns:
+  - DEALER_ID
+  name_column: DEALER_NAME
+  sort_column: DEALER_NAME
+  is_unique_key: true
+  folder: Dealer Attributes
+  secondary_attributes:
+  - unique_name: Dealer Code
+    label: Dealer Code
+    folder: Dealer Attributes
+    dataset: DIM_DEALER
+    key_columns:
+    - DEALER_ID
+    name_column: DEALER_CODE
+    sort_column: DEALER_CODE
+  - unique_name: Dealer Tier
+    label: Dealer Tier
+    folder: Dealer Attributes
+    dataset: DIM_DEALER
+    key_columns:
+    - DEALER_ID
+    name_column: DEALER_TIER
+    sort_column: DEALER_TIER
+  - unique_name: Service Capacity Score
+    label: Service Capacity Score
+    folder: Dealer Attributes
+    dataset: DIM_DEALER
+    key_columns:
+    - DEALER_ID
+    name_column: SERVICE_CAPACITY_SCORE
+    sort_column: SERVICE_CAPACITY_SCORE
+relationships:
+- from:
+    dataset: DIM_DEALER
+    join_columns:
+    - GEOGRAPHY_ID
+  to:
+    level: Geography Key
+  type: snowflake

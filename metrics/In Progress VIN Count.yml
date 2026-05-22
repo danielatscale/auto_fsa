@@ -1,0 +1,8 @@
+unique_name: In Progress VIN Count
+object_type: metric
+label: In Progress VIN Count
+calculation_method: sum
+dataset: FACT_FSA_VEHICLE
+column: IS_IN_PROGRESS
+folder: FSA Completion
+unrelated_dimensions_handling: repeat

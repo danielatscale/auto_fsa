@@ -1,0 +1,28 @@
+unique_name: DIM_FSA_CAMPAIGN
+object_type: dataset
+label: FSA Campaign
+connection_id: apex_motors_snowflake
+table: DIM_FSA_CAMPAIGN
+columns:
+- name: FSA_CAMPAIGN_ID
+  data_type: long
+- name: CAMPAIGN_CODE
+  data_type: string
+- name: CAMPAIGN_NAME
+  data_type: string
+- name: FSA_TYPE_ID
+  data_type: long
+- name: DEFECT_DESCRIPTION
+  data_type: string
+- name: REMEDY_DESCRIPTION
+  data_type: string
+- name: LAUNCHED_DATE
+  data_type: datetime
+- name: TARGET_COMPLETION_DATE
+  data_type: datetime
+- name: STATUS
+  data_type: string
+- name: NHTSA_FILED
+  data_type: boolean
+- name: SAFETY_CRITICAL
+  data_type: boolean

@@ -1,0 +1,8 @@
+unique_name: Total Parts Required
+object_type: metric
+label: Total Parts Required
+calculation_method: sum
+dataset: FACT_FSA_PART_REQUIREMENT
+column: TOTAL_QTY_REQUIRED
+folder: Parts Planning
+unrelated_dimensions_handling: repeat

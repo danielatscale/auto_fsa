@@ -1,0 +1,25 @@
+unique_name: FACT_PART_INVENTORY_SNAPSHOT
+object_type: dataset
+label: Part Inventory Snapshot
+connection_id: apex_motors_snowflake
+table: FACT_PART_INVENTORY_SNAPSHOT
+columns:
+- name: INVENTORY_SNAPSHOT_ID
+  data_type: long
+- name: DEALER_ID
+  data_type: long
+- name: PART_ID
+  data_type: long
+- name: SNAPSHOT_DATE_ID
+  data_type: long
+- name: ON_HAND_QTY
+  data_type: long
+- name: ON_ORDER_QTY
+  data_type: long
+- name: ALLOCATED_QTY
+  data_type: long
+- name: DAYS_OF_SUPPLY
+  data_type: long
+- name: IS_STOCKOUT_RISK
+  data_type: long
+  sql: CASE WHEN DAYS_OF_SUPPLY < 7 THEN 1 ELSE 0 END

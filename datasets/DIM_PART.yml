@@ -1,0 +1,20 @@
+unique_name: DIM_PART
+object_type: dataset
+label: Part
+connection_id: apex_motors_snowflake
+table: DIM_PART
+columns:
+- name: PART_ID
+  data_type: long
+- name: PART_NUMBER
+  data_type: string
+- name: PART_NAME
+  data_type: string
+- name: PART_CATEGORY
+  data_type: string
+- name: SUPPLIER_ID
+  data_type: long
+- name: UNIT_COST
+  data_type: double
+- name: STANDARD_LEAD_TIME_DAYS
+  data_type: long

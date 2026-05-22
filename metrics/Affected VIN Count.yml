@@ -1,0 +1,8 @@
+unique_name: Affected VIN Count
+object_type: metric
+label: Affected VIN Count
+calculation_method: count distinct
+dataset: FACT_FSA_VEHICLE
+column: VEHICLE_ID
+folder: FSA Completion
+unrelated_dimensions_handling: repeat

@@ -1,0 +1,16 @@
+unique_name: DIM_GEOGRAPHY
+object_type: dataset
+label: Geography
+connection_id: apex_motors_snowflake
+table: DIM_GEOGRAPHY
+columns:
+- name: GEOGRAPHY_ID
+  data_type: long
+- name: ZIP
+  data_type: string
+- name: COUNTY
+  data_type: string
+- name: STATE
+  data_type: string
+- name: REGION
+  data_type: string

@@ -1,0 +1,20 @@
+unique_name: FACT_FSA_PART_REQUIREMENT
+object_type: dataset
+label: FSA Part Requirement
+connection_id: apex_motors_snowflake
+table: FACT_FSA_PART_REQUIREMENT
+columns:
+- name: FSA_PART_REQ_ID
+  data_type: long
+- name: FSA_CAMPAIGN_ID
+  data_type: long
+- name: PART_ID
+  data_type: long
+- name: AS_OF_DATE_ID
+  data_type: long
+- name: QTY_REQUIRED_PER_VEHICLE
+  data_type: long
+- name: TOTAL_QTY_REQUIRED
+  data_type: long
+- name: ESTIMATED_LEAD_TIME_DAYS
+  data_type: long

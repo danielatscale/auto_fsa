@@ -1,0 +1,8 @@
+unique_name: Completed VIN Count YTD
+object_type: metric_calc
+label: Completed VIN Count YTD
+expression: "CASE WHEN ISEMPTY([Measures].[Completed VIN Count]) THEN NULL\nELSE Aggregate(PeriodsToDate([Completion\
+  \ Date Dimension].[Completion Date Hierarchy].[Completion Year],\n             \
+  \                [Completion Date Dimension].[Completion Date Hierarchy].CurrentMember),\n\
+  \               [Measures].[Completed VIN Count])\nEND"
+folder: Time Intelligence

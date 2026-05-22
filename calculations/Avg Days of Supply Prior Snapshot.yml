@@ -1,0 +1,7 @@
+unique_name: Avg Days of Supply Prior Snapshot
+object_type: metric_calc
+label: Avg Days of Supply Prior Snapshot
+expression: "CASE WHEN ISEMPTY([Measures].[Avg Days of Supply]) THEN NULL\nELSE ([Snapshot\
+  \ Date Dimension].[Snapshot Date Hierarchy].CurrentMember.PrevMember,\n      [Measures].[Avg\
+  \ Days of Supply])\nEND"
+folder: Time Intelligence

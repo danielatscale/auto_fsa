@@ -1,0 +1,8 @@
+unique_name: Stockout Risk Count
+object_type: metric
+label: Stockout Risk Count
+calculation_method: sum
+dataset: FACT_PART_INVENTORY_SNAPSHOT
+column: IS_STOCKOUT_RISK
+folder: Inventory
+unrelated_dimensions_handling: repeat

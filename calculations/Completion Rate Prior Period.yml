@@ -1,0 +1,8 @@
+unique_name: Completion Rate Prior Period
+object_type: metric_calc
+label: Completion Rate Prior Period
+expression: "CASE WHEN ISEMPTY([Measures].[Completion Rate]) THEN NULL\nELSE ([Completion\
+  \ Date Dimension].[Completion Date Hierarchy].CurrentMember.PrevMember,\n      [Measures].[Completion\
+  \ Rate])\nEND"
+folder: Time Intelligence
+format: percent

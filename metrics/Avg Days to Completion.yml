@@ -1,0 +1,8 @@
+unique_name: Avg Days to Completion
+object_type: metric
+label: Avg Days to Completion
+calculation_method: average
+dataset: FACT_FSA_VEHICLE
+column: DAYS_TO_COMPLETION
+folder: FSA Completion
+unrelated_dimensions_handling: repeat

@@ -1,0 +1,8 @@
+unique_name: On Order Quantity
+object_type: metric
+label: On Order Quantity
+calculation_method: sum
+dataset: FACT_PART_INVENTORY_SNAPSHOT
+column: ON_ORDER_QTY
+folder: Inventory
+unrelated_dimensions_handling: repeat

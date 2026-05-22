@@ -1,0 +1,8 @@
+version: 1.6
+unique_name: apex_motors_fsa_catalog
+object_type: catalog
+label: Apex Motors FSA
+description: AtScale semantic catalog for Apex Motors Field Service Action analytics.
+  Covers FSA recall completion, parts planning, dealer inventory, and supplier performance.
+aggressive_agg_promotion: false
+build_speculative_aggs: false

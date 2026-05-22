@@ -1,0 +1,7 @@
+unique_name: Total Parts Required Prior Period
+object_type: metric_calc
+label: Total Parts Required Prior Period
+expression: "CASE WHEN ISEMPTY([Measures].[Total Parts Required]) THEN NULL\nELSE\
+  \ ([As Of Date Dimension].[As Of Date Hierarchy].CurrentMember.PrevMember,\n   \
+  \   [Measures].[Total Parts Required])\nEND"
+folder: Time Intelligence

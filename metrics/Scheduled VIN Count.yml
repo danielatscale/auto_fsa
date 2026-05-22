@@ -1,0 +1,8 @@
+unique_name: Scheduled VIN Count
+object_type: metric
+label: Scheduled VIN Count
+calculation_method: sum
+dataset: FACT_FSA_VEHICLE
+column: IS_SCHEDULED
+folder: FSA Completion
+unrelated_dimensions_handling: repeat

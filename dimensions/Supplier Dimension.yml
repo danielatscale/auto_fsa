@@ -1,0 +1,55 @@
+unique_name: Supplier Dimension
+object_type: dimension
+label: Supplier Dimension
+type: standard
+hierarchies:
+- unique_name: Supplier Hierarchy
+  label: Supplier Hierarchy
+  folder: Supplier Attributes
+  filter_empty: 'yes'
+  levels:
+  - unique_name: Supplier Country
+  - unique_name: Supplier Name
+level_attributes:
+- unique_name: Supplier Country
+  label: Supplier Country
+  dataset: DIM_SUPPLIER
+  key_columns:
+  - SUPPLIER_COUNTRY
+  name_column: SUPPLIER_COUNTRY
+  sort_column: SUPPLIER_COUNTRY
+  folder: Supplier Attributes
+- unique_name: Supplier Name
+  label: Supplier Name
+  dataset: DIM_SUPPLIER
+  key_columns:
+  - SUPPLIER_ID
+  name_column: SUPPLIER_NAME
+  sort_column: SUPPLIER_NAME
+  is_unique_key: true
+  folder: Supplier Attributes
+  secondary_attributes:
+  - unique_name: Supplier Tier
+    label: Supplier Tier
+    folder: Supplier Attributes
+    dataset: DIM_SUPPLIER
+    key_columns:
+    - SUPPLIER_ID
+    name_column: SUPPLIER_TIER
+    sort_column: SUPPLIER_TIER
+  - unique_name: Supplier Capacity Score
+    label: Capacity Score
+    folder: Supplier Attributes
+    dataset: DIM_SUPPLIER
+    key_columns:
+    - SUPPLIER_ID
+    name_column: CAPACITY_SCORE
+    sort_column: CAPACITY_SCORE
+  - unique_name: On Time Delivery Rate
+    label: On Time Delivery Rate
+    folder: Supplier Attributes
+    dataset: DIM_SUPPLIER
+    key_columns:
+    - SUPPLIER_ID
+    name_column: ON_TIME_DELIVERY_RATE
+    sort_column: ON_TIME_DELIVERY_RATE

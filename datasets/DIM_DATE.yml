@@ -1,0 +1,22 @@
+unique_name: DIM_DATE
+object_type: dataset
+label: Date
+connection_id: apex_motors_snowflake
+table: DIM_DATE
+columns:
+- name: DATE_ID
+  data_type: long
+- name: CALENDAR_DATE
+  data_type: datetime
+- name: YEAR
+  data_type: long
+- name: QUARTER
+  data_type: long
+- name: MONTH
+  data_type: long
+- name: WEEK_OF_YEAR
+  data_type: long
+- name: DAY_OF_WEEK
+  data_type: string
+- name: IS_WEEKEND
+  data_type: boolean

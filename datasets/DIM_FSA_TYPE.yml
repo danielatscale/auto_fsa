@@ -1,0 +1,14 @@
+unique_name: DIM_FSA_TYPE
+object_type: dataset
+label: FSA Type
+connection_id: apex_motors_snowflake
+table: DIM_FSA_TYPE
+columns:
+- name: FSA_TYPE_ID
+  data_type: long
+- name: FSA_TYPE_NAME
+  data_type: string
+- name: URGENCY_LEVEL
+  data_type: string
+- name: MANDATORY
+  data_type: boolean

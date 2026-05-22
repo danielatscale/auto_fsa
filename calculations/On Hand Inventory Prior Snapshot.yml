@@ -1,0 +1,7 @@
+unique_name: On Hand Inventory Prior Snapshot
+object_type: metric_calc
+label: On Hand Inventory Prior Snapshot
+expression: "CASE WHEN ISEMPTY([Measures].[On Hand Inventory]) THEN NULL\nELSE ([Snapshot\
+  \ Date Dimension].[Snapshot Date Hierarchy].CurrentMember.PrevMember,\n      [Measures].[On\
+  \ Hand Inventory])\nEND"
+folder: Time Intelligence

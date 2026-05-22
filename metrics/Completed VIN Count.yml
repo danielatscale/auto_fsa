@@ -1,0 +1,8 @@
+unique_name: Completed VIN Count
+object_type: metric
+label: Completed VIN Count
+calculation_method: sum
+dataset: FACT_FSA_VEHICLE
+column: IS_COMPLETED
+folder: FSA Completion
+unrelated_dimensions_handling: repeat

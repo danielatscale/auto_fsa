@@ -1,0 +1,6 @@
+unique_name: apex_motors_snowflake
+label: Apex Motors Snowflake
+object_type: connection
+as_connection: Snowflake
+database: APEX_MOTORS_DB
+schema: AUTO_FSA

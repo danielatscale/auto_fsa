@@ -1,0 +1,8 @@
+unique_name: Avg Qty Per Vehicle
+object_type: metric
+label: Avg Qty Per Vehicle
+calculation_method: average
+dataset: FACT_FSA_PART_REQUIREMENT
+column: QTY_REQUIRED_PER_VEHICLE
+folder: Parts Planning
+unrelated_dimensions_handling: repeat

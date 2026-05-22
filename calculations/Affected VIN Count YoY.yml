@@ -1,0 +1,8 @@
+unique_name: Affected VIN Count YoY
+object_type: metric_calc
+label: Affected VIN Count YoY
+expression: "CASE WHEN ISEMPTY([Measures].[Affected VIN Count]) THEN NULL\nELSE (ParallelPeriod([Launched\
+  \ Date Dimension].[Launched Date Hierarchy].[Launched Year], 1,\n              \
+  \       [Launched Date Dimension].[Launched Date Hierarchy].CurrentMember),\n  \
+  \    [Measures].[Affected VIN Count])\nEND"
+folder: Time Intelligence

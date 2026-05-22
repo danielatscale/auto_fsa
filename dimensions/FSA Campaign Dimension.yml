@@ -1,0 +1,104 @@
+unique_name: FSA Campaign Dimension
+object_type: dimension
+label: FSA Campaign Dimension
+type: standard
+hierarchies:
+- unique_name: FSA Campaign Hierarchy
+  label: FSA Campaign Hierarchy
+  folder: Campaign Attributes
+  filter_empty: 'yes'
+  levels:
+  - unique_name: FSA Type Name
+  - unique_name: Campaign Code
+level_attributes:
+- unique_name: FSA Type Name
+  label: FSA Type
+  dataset: DIM_FSA_TYPE
+  key_columns:
+  - FSA_TYPE_ID
+  name_column: FSA_TYPE_NAME
+  sort_column: FSA_TYPE_NAME
+  folder: Campaign Attributes
+  secondary_attributes:
+  - unique_name: Urgency Level
+    label: Urgency Level
+    folder: Campaign Attributes
+    dataset: DIM_FSA_TYPE
+    key_columns:
+    - FSA_TYPE_ID
+    name_column: URGENCY_LEVEL
+    sort_column: URGENCY_LEVEL
+  - unique_name: Mandatory
+    label: Mandatory
+    folder: Campaign Attributes
+    dataset: DIM_FSA_TYPE
+    key_columns:
+    - FSA_TYPE_ID
+    name_column: MANDATORY
+    sort_column: MANDATORY
+- unique_name: Campaign Code
+  label: Campaign Code
+  dataset: DIM_FSA_CAMPAIGN
+  key_columns:
+  - FSA_CAMPAIGN_ID
+  name_column: CAMPAIGN_CODE
+  sort_column: CAMPAIGN_CODE
+  is_unique_key: true
+  folder: Campaign Attributes
+  secondary_attributes:
+  - unique_name: Campaign Name
+    label: Campaign Name
+    folder: Campaign Attributes
+    dataset: DIM_FSA_CAMPAIGN
+    key_columns:
+    - FSA_CAMPAIGN_ID
+    name_column: CAMPAIGN_NAME
+    sort_column: CAMPAIGN_NAME
+  - unique_name: Safety Critical
+    label: Safety Critical
+    folder: Campaign Attributes
+    dataset: DIM_FSA_CAMPAIGN
+    key_columns:
+    - FSA_CAMPAIGN_ID
+    name_column: SAFETY_CRITICAL
+    sort_column: SAFETY_CRITICAL
+  - unique_name: NHTSA Filed
+    label: NHTSA Filed
+    folder: Campaign Attributes
+    dataset: DIM_FSA_CAMPAIGN
+    key_columns:
+    - FSA_CAMPAIGN_ID
+    name_column: NHTSA_FILED
+    sort_column: NHTSA_FILED
+  - unique_name: Campaign Status
+    label: Campaign Status
+    folder: Campaign Attributes
+    dataset: DIM_FSA_CAMPAIGN
+    key_columns:
+    - FSA_CAMPAIGN_ID
+    name_column: STATUS
+    sort_column: STATUS
+  - unique_name: Campaign Launched Date
+    label: Campaign Launched Date
+    folder: Campaign Attributes
+    dataset: DIM_FSA_CAMPAIGN
+    key_columns:
+    - FSA_CAMPAIGN_ID
+    name_column: LAUNCHED_DATE
+    sort_column: LAUNCHED_DATE
+  - unique_name: Target Completion Date
+    label: Target Completion Date
+    folder: Campaign Attributes
+    dataset: DIM_FSA_CAMPAIGN
+    key_columns:
+    - FSA_CAMPAIGN_ID
+    name_column: TARGET_COMPLETION_DATE
+    sort_column: TARGET_COMPLETION_DATE
+relationships:
+- from:
+    dataset: DIM_FSA_CAMPAIGN
+    join_columns:
+    - FSA_TYPE_ID
+  to:
+    level: FSA Type Name
+  type: snowflake

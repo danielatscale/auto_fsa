@@ -1,0 +1,8 @@
+unique_name: Allocated Quantity
+object_type: metric
+label: Allocated Quantity
+calculation_method: sum
+dataset: FACT_PART_INVENTORY_SNAPSHOT
+column: ALLOCATED_QTY
+folder: Inventory
+unrelated_dimensions_handling: repeat

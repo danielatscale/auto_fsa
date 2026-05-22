@@ -1,0 +1,67 @@
+unique_name: Part Dimension
+object_type: dimension
+label: Part Dimension
+type: standard
+hierarchies:
+- unique_name: Part Hierarchy
+  label: Part Hierarchy
+  folder: Part Attributes
+  filter_empty: 'yes'
+  levels:
+  - unique_name: Part Category
+  - unique_name: Part Name
+level_attributes:
+- unique_name: Part Category
+  label: Part Category
+  dataset: DIM_PART
+  key_columns:
+  - PART_CATEGORY
+  name_column: PART_CATEGORY
+  sort_column: PART_CATEGORY
+  folder: Part Attributes
+- unique_name: Part Name
+  label: Part Name
+  dataset: DIM_PART
+  key_columns:
+  - PART_ID
+  name_column: PART_NAME
+  sort_column: PART_NAME
+  is_unique_key: true
+  folder: Part Attributes
+  secondary_attributes:
+  - unique_name: Part Number
+    label: Part Number
+    folder: Part Attributes
+    dataset: DIM_PART
+    key_columns:
+    - PART_ID
+    name_column: PART_NUMBER
+    sort_column: PART_NUMBER
+  - unique_name: Unit Cost
+    label: Unit Cost
+    folder: Part Attributes
+    dataset: DIM_PART
+    key_columns:
+    - PART_ID
+    name_column: UNIT_COST
+    sort_column: UNIT_COST
+  - unique_name: Standard Lead Time Days
+    label: Standard Lead Time Days
+    folder: Part Attributes
+    dataset: DIM_PART
+    key_columns:
+    - PART_ID
+    name_column: STANDARD_LEAD_TIME_DAYS
+    sort_column: STANDARD_LEAD_TIME_DAYS
+relationships:
+- unique_name: PartDimension_SupplierDimension
+  from:
+    hierarchy: Part Hierarchy
+    level: Part Name
+    dataset: DIM_PART
+    join_columns:
+    - SUPPLIER_ID
+  to:
+    dimension: Supplier Dimension
+    level: Supplier Name
+  type: embedded

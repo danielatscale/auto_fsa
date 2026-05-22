@@ -1,0 +1,8 @@
+unique_name: Open VIN Count
+object_type: metric
+label: Open VIN Count
+calculation_method: sum
+dataset: FACT_FSA_VEHICLE
+column: IS_OPEN
+folder: FSA Completion
+unrelated_dimensions_handling: repeat

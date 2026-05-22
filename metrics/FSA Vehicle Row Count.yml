@@ -1,0 +1,8 @@
+unique_name: FSA Vehicle Row Count
+object_type: metric
+label: FSA Vehicle Row Count
+calculation_method: count non-null
+dataset: FACT_FSA_VEHICLE
+column: FSA_VEHICLE_ID
+folder: FSA Completion
+unrelated_dimensions_handling: repeat

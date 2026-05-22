@@ -1,0 +1,16 @@
+unique_name: DIM_VEHICLE_MODEL
+object_type: dataset
+label: Vehicle Model
+connection_id: apex_motors_snowflake
+table: DIM_VEHICLE_MODEL
+columns:
+- name: MODEL_ID
+  data_type: long
+- name: MODEL_NAME
+  data_type: string
+- name: VEHICLE_CLASS
+  data_type: string
+- name: SEGMENT
+  data_type: string
+- name: LAUNCH_YEAR
+  data_type: long

@@ -1,0 +1,8 @@
+unique_name: On Hand Inventory
+object_type: metric
+label: On Hand Inventory
+calculation_method: sum
+dataset: FACT_PART_INVENTORY_SNAPSHOT
+column: ON_HAND_QTY
+folder: Inventory
+unrelated_dimensions_handling: repeat

@@ -1,0 +1,18 @@
+unique_name: DIM_DEALER
+object_type: dataset
+label: Dealer
+connection_id: apex_motors_snowflake
+table: DIM_DEALER
+columns:
+- name: DEALER_ID
+  data_type: long
+- name: DEALER_CODE
+  data_type: string
+- name: DEALER_NAME
+  data_type: string
+- name: GEOGRAPHY_ID
+  data_type: long
+- name: DEALER_TIER
+  data_type: string
+- name: SERVICE_CAPACITY_SCORE
+  data_type: long
