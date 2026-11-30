@@ -1,0 +1,9 @@
+unique_name: Outstanding VIN Count
+object_type: metric_calc
+label: Outstanding VIN Count
+description: >-
+  Vehicle-campaign assignments not yet completed: Open + Scheduled + In Progress. Open VIN Count
+  alone covers only status Open. Use this for "outstanding completions".
+expression: '[Measures].[Open VIN Count] + [Measures].[Scheduled VIN Count] + [Measures].[In Progress VIN Count]'
+folder: FSA Completion
+format: '#,##0'

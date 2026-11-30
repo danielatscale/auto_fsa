@@ -1,10 +1,15 @@
 unique_name: Completion Rate
 object_type: metric_calc
 label: Completion Rate
-expression: 'CASE WHEN ISEMPTY([Measures].[Affected VIN Count]) OR [Measures].[Affected
-  VIN Count] = 0 THEN NULL
+description: >-
+  Share of vehicle-campaign assignments that are completed: Completed VIN Count / FSA Vehicle Row
+  Count. Both count assignments (one row per vehicle per campaign). The earlier denominator,
+  Affected VIN Count, counts distinct vehicles, and a vehicle can be in several campaigns, so the rate
+  read 81.4% across all campaigns against 43.4% actually completed.
+expression: 'CASE WHEN ISEMPTY([Measures].[FSA Vehicle Row Count]) OR [Measures].[FSA Vehicle Row
+  Count] = 0 THEN NULL
 
-  ELSE [Measures].[Completed VIN Count] / [Measures].[Affected VIN Count]
+  ELSE [Measures].[Completed VIN Count] / [Measures].[FSA Vehicle Row Count]
 
   END'
 folder: FSA Completion
