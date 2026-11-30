@@ -5,4 +5,8 @@ calculation_method: sum
 dataset: FACT_PART_INVENTORY_SNAPSHOT
 column: ALLOCATED_QTY
 folder: Inventory
+semi_additive:
+  position: last
+  relationships:
+  - inv_snapshot_snapshot_date
 unrelated_dimensions_handling: repeat

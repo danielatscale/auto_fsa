@@ -1,0 +1,949 @@
+{
+  "slug": "auto_fsa",
+  "connector": "snowflake",
+  "database": "SE_DEMO_LIBRARY",
+  "schema": "AUTO_FSA",
+  "glossary": {
+    "name": "Automotive Field Service Action Execution and Parts Supply (demo)",
+    "description": "Synthetic field service action (FSA) data for a fictional automotive OEM: ten campaigns (safety recalls, customer satisfaction programs and a technical service bulletin) launched from December 2022 to February 2025, 770,559 VIN assignments over 410,950 vehicles, the parts each remedy needs, and monthly dealer parts inventory snapshots. Three facts (VIN assignments, part requirements, inventory snapshots) share dealer, campaign, part, supplier, vehicle and a calendar role-played six ways. It answers how many vehicles each campaign affects and where, how fast dealers complete repairs, whether owners were notified on time, which parts and suppliers constrain completion, and which model lines drive recall activity. The data lives in Snowflake (SE_DEMO_LIBRARY.AUTO_FSA) behind an AtScale SML model; this catalog was backfilled on 2026-11-26 from that model, the SE's NLQ docs and talk track, and answers from the deployed model, without access to the data. The SML carries no descriptions, so every description here was written after the fact."
+  },
+  "terms": [
+    {
+      "name": "Field Service Action",
+      "abbreviation": "FSA",
+      "description": "Any OEM-initiated corrective program that requires dealers to inspect or repair vehicles in the field: safety recalls, customer satisfaction programs and technical service bulletins. Each FSA is a campaign with a code, an affected vehicle population and a remedy. Synonyms: FSA, field action, campaign, recall campaign. Metrics: affected_vin_count."
+    },
+    {
+      "name": "FSA Type",
+      "abbreviation": "",
+      "description": "Category of FSA: Safety Recall, Customer Satisfaction Program or Technical Service Bulletin. Business rules: The type letter in the campaign code matches: S, R, T. Synonyms: campaign type, action type."
+    },
+    {
+      "name": "Safety Recall",
+      "abbreviation": "",
+      "description": "FSA type that remedies a safety defect, usually mandatory and filed with the federal regulator. Six of the ten campaigns (585,731 VIN assignments). Synonyms: recall, safety campaign. Metrics: affected_vin_count."
+    },
+    {
+      "name": "Safety Critical",
+      "abbreviation": "",
+      "description": "Campaign flag (DIM_FSA_CAMPAIGN.SAFETY_CRITICAL) marking campaigns that fix a safety-critical defect. 'Safety-critical campaigns' filters on it. Business rules: Not visible through the demo2 model; FSA Type = 'Safety Recall' was used as a proxy in this backfill, unverified. Synonyms: safety-critical, critical campaigns."
+    },
+    {
+      "name": "Campaign Code",
+      "abbreviation": "",
+      "description": "Business identifier of a campaign, YY + type letter + '-' + sequence (e.g. 24T-007). A question about 'FSA-24-007' means 24T-007. Synonyms: FSA number, recall number, campaign ID."
+    },
+    {
+      "name": "Active Campaign",
+      "abbreviation": "",
+      "description": "A campaign still being worked (STATUS = 'Active' per the NLQ docs). 'Active FSAs' filters on it. Business rules: Stored status values were not available to this backfill; check them. Synonyms: active FSA, open campaign, in-flight campaign."
+    },
+    {
+      "name": "VIN Assignment",
+      "abbreviation": "",
+      "description": "One vehicle assigned to one campaign: a row of FACT_FSA_VEHICLE. A vehicle can have assignments in several campaigns. Synonyms: campaign vehicle, assignment. Metrics: fsa_vehicle_row_count."
+    },
+    {
+      "name": "Affected VIN",
+      "abbreviation": "",
+      "description": "A distinct vehicle in scope of one or more campaigns. Affected VIN Count counts distinct vehicles, not assignments. Synonyms: affected vehicle, affected population, recall population. Metrics: affected_vin_count, affected_vin_count_yoy, affected_vin_count_ytd."
+    },
+    {
+      "name": "Completion Status",
+      "abbreviation": "",
+      "description": "Where a VIN assignment stands: Open, Scheduled, In-Progress or Completed (as of 2025-05-14). Synonyms: status, repair status, FSA funnel. Metrics: completed_vin_count, open_vin_count, scheduled_vin_count, in_progress_vin_count."
+    },
+    {
+      "name": "Completed VIN",
+      "abbreviation": "",
+      "description": "A VIN assignment whose remedy has been performed (status Completed). Synonyms: completion, remedied vehicle, repaired. Metrics: completed_vin_count, completed_vin_count_yoy, completed_vin_count_ytd."
+    },
+    {
+      "name": "Open VIN",
+      "abbreviation": "",
+      "description": "A VIN assignment in status 'Open' only (not yet scheduled). Business rules: Open VIN Count excludes Scheduled and In-Progress; it is not 'everything not completed'. Synonyms: open, open FSA volume. Metrics: open_vin_count."
+    },
+    {
+      "name": "Outstanding Work",
+      "abbreviation": "",
+      "description": "VIN assignments not yet completed: Open + Scheduled + In-Progress (435,850). Business rules: Say whether an answer uses 'Open' only (Open VIN Count) or all not-completed work. Synonyms: outstanding completions, backlog, remaining work, not completed, still open. Metrics: outstanding_vin_count, open_vin_count."
+    },
+    {
+      "name": "Completion Rate",
+      "abbreviation": "",
+      "description": "Share of affected vehicles whose remedy is complete. The model computes Completed VIN Count / Affected VIN Count, which is right per campaign and inflated across campaigns. Business rules: Above campaign level use completed assignments / all assignments. Never average per-campaign rates. Synonyms: completion %, percent complete, remedy rate. Metrics: completion_rate, completion_rate_per_assignment, completion_rate_yoy, completion_rate_prior_period."
+    },
+    {
+      "name": "Completion Velocity",
+      "abbreviation": "",
+      "description": "Completions per period (usually per week) by completion date. Synonyms: velocity, throughput, weekly completions. Metrics: completed_vin_count."
+    },
+    {
+      "name": "Dealer Throughput",
+      "abbreviation": "",
+      "description": "How fast dealers convert open work to completions; the alternative to parts supply as the cause of a stalled campaign. Synonyms: throughput, service capacity. Metrics: completed_vin_count, open_vin_count."
+    },
+    {
+      "name": "Days to Completion",
+      "abbreviation": "",
+      "description": "Days from launch to the repair of a VIN, averaged as Avg Days to Completion (about 42 days everywhere in this data). Synonyms: time to complete, cycle time. Metrics: avg_days_to_completion."
+    },
+    {
+      "name": "Days Since Launch",
+      "abbreviation": "",
+      "description": "Age of the campaign in days at 2025-05-14, the data's as-of date. Synonyms: campaign age. Metrics: avg_days_since_launch."
+    },
+    {
+      "name": "Notification SLA",
+      "abbreviation": "",
+      "description": "Owner notification within 7 days of campaign launch. Notification SLA % is the share of VIN assignments notified within the window (41.7% for safety recalls). Business rules: Not in the SML; compute from Notification and Launched dates. Synonyms: days-to-notification SLA, notification window. Metrics: notification_sla_pct."
+    },
+    {
+      "name": "Role-Played Date",
+      "abbreviation": "",
+      "description": "The one calendar (DIM_DATE) joined six ways: Launched, Notification, Scheduled and Completion dates on VIN assignments, As Of on parts requirements, Snapshot on inventory. The verb in the question picks the role ('completed' -> Completion, 'launched'/'affected' -> Launched). Synonyms: launched date, completion date, snapshot date, as of date."
+    },
+    {
+      "name": "Parts Requirement",
+      "abbreviation": "",
+      "description": "Units of a part a campaign's remedy needs: affected vehicles x quantity per vehicle. Synonyms: parts required, parts demand. Metrics: total_parts_required, total_parts_required_prior_period."
+    },
+    {
+      "name": "Qty per Vehicle",
+      "abbreviation": "",
+      "description": "Units of a part one vehicle's repair consumes. Synonyms: quantity per vehicle, usage per repair. Metrics: avg_qty_per_vehicle."
+    },
+    {
+      "name": "Lead Time",
+      "abbreviation": "",
+      "description": "Days to obtain a part from its supplier: a campaign estimate on the requirement fact and a standard value on the part. Synonyms: supplier lead time, replenishment time. Metrics: avg_estimated_lead_time_days."
+    },
+    {
+      "name": "FSA Parts Spend",
+      "abbreviation": "",
+      "description": "Parts requirement valued at unit cost. Not in the model. Synonyms: parts spend, remedy cost. Metrics: fsa_parts_spend."
+    },
+    {
+      "name": "On-Hand Inventory",
+      "abbreviation": "",
+      "description": "Units physically in dealer stock on a snapshot date; a balance. Business rules: Sum within one snapshot, never across snapshots. Synonyms: on hand, stock. Metrics: on_hand_inventory, on_hand_inventory_prior_snapshot."
+    },
+    {
+      "name": "On-Order Quantity",
+      "abbreviation": "",
+      "description": "Units ordered from suppliers and not yet received (incoming supply); a balance. Synonyms: on order, incoming shipments, in transit. Metrics: on_order_quantity."
+    },
+    {
+      "name": "Allocated Quantity",
+      "abbreviation": "",
+      "description": "On-hand units committed to scheduled repairs; a balance. Synonyms: allocated, committed demand, reserved stock. Metrics: allocated_quantity."
+    },
+    {
+      "name": "Days of Supply",
+      "abbreviation": "DOS",
+      "description": "Days the current stock of a part at a dealer covers at the current usage rate. Business rules: Average within one snapshot; under 7 days is stockout risk. Synonyms: DOS, stock cover. Metrics: avg_days_of_supply, avg_days_of_supply_prior_snapshot."
+    },
+    {
+      "name": "Stockout Risk",
+      "abbreviation": "",
+      "description": "A dealer x part position with fewer than 7 days of supply. The threshold is encoded once in the model (IS_STOCKOUT_RISK). Business rules: Count positions within one snapshot. Synonyms: at risk of stockout, low stock, at-risk parts. Metrics: stockout_risk_count."
+    },
+    {
+      "name": "Single-Sourced Part",
+      "abbreviation": "",
+      "description": "A part available from only one supplier. Every part in this data has one supplier. Synonyms: single source, sole-sourced. Metrics: supplier_count."
+    },
+    {
+      "name": "Supplier Tier",
+      "abbreviation": "",
+      "description": "Position of a supplier in the supply chain; tier-1 suppliers deliver directly to the OEM. Synonyms: tier-1, tier 1 supplier."
+    },
+    {
+      "name": "On-Time Delivery Rate",
+      "abbreviation": "",
+      "description": "Share of a supplier's deliveries that arrive on time; a supplier attribute, not a measure. Synonyms: OTD, on-time rate, delivery performance."
+    },
+    {
+      "name": "Dealer Region",
+      "abbreviation": "",
+      "description": "Sales region of the repairing dealer: Midwest, Northeast, South, Southeast or West. Synonyms: region, territory."
+    },
+    {
+      "name": "Model Line",
+      "abbreviation": "",
+      "description": "A vehicle nameplate (Model Name) and its class; 'model lines driving recall activity' ranks affected VINs by them. Synonyms: nameplate, vehicle line, model. Metrics: affected_vin_count."
+    }
+  ],
+  "tables": [
+    {
+      "name": "DIM_DATE",
+      "description": "Calendar dimension with one row per day, keyed by DATE_ID. It is role-played six ways in the semantic model: Launched, Notification, Scheduled and Completion dates on the FSA vehicle fact, As Of date on the parts requirement fact and Snapshot date on the inventory fact. Calendar values seen through the model run from 2022-11-15 into 2025. Grain: one row per calendar day. Lets every question say when something happened (launched, notified, scheduled, completed, required, counted) and roll it up by year, quarter, month or week. Also called: calendar, date dimension, time.",
+      "columns": [
+        {
+          "name": "DATE_ID",
+          "description": "Surrogate key of the calendar day; every *_DATE_ID column on the three facts joins to it (Launched, Notification, Scheduled, Completion, As Of and Snapshot roles). Its format is not documented, so join on it and filter on CALENDAR_DATE or YEAR / QUARTER / MONTH / WEEK_OF_YEAR.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "CALENDAR_DATE",
+          "description": "The calendar day the row represents, used as the Day level name in every role-played date hierarchy. demo2 shows it as a timestamp at midnight (e.g. 2025-05-01 00:00:00), so cast to DATE before comparing with date literals. Example values (not complete): 2022-11-15, 2025-05-01.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "YEAR",
+          "description": "Calendar year of the day (e.g. 2024), the top level of the Calendar and Calendar Week hierarchies. Facts in this demo fall in 2022 to 2025. Example values (not complete): 2022, 2023, 2024, 2025.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "QUARTER",
+          "description": "Calendar quarter number 1 to 4 within YEAR; the model keys the Quarter level on YEAR + QUARTER, so always pair it with YEAR.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "MONTH",
+          "description": "Calendar month number 1 to 12 within YEAR; the model keys the Month level on YEAR + MONTH and shows the number as the name.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "WEEK_OF_YEAR",
+          "description": "Week number within YEAR, the Week level of the Calendar Week hierarchy (keyed on YEAR + WEEK_OF_YEAR). The week-numbering convention (ISO or not) is not documented.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "DAY_OF_WEEK",
+          "description": "Name or label of the weekday for the day, exposed in the model as a Day attribute. The stored format (e.g. 'Monday' or 'Mon') is not documented; check before filtering.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "IS_WEEKEND",
+          "description": "TRUE when the day falls on a weekend, exposed in the model as a Day attribute for weekday/weekend splits.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        }
+      ]
+    },
+    {
+      "name": "DIM_GEOGRAPHY",
+      "description": "US geography of dealer locations: zip, county, state and sales region, keyed by GEOGRAPHY_ID. It is snowflaked under the Dealer dimension (DIM_DEALER.GEOGRAPHY_ID) and supplies the Region > State levels of the Dealer Geography hierarchy. Grain: one row per geography (zip code area). Rolls dealers up to state and region so FSA execution and parts supply can be compared geographically. Also called: dealer geography, location, territory.",
+      "columns": [
+        {
+          "name": "GEOGRAPHY_ID",
+          "description": "Surrogate key of the geography row; DIM_DEALER.GEOGRAPHY_ID joins to it. Hidden in the model (Geography Key level).",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "ZIP",
+          "description": "US zip code of the geography, stored as text to keep leading zeros. Exposed as a State attribute in the model, keyed on STATE, so it labels but does not slice below state.",
+          "terms": [],
+          "pii": "indirect",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "COUNTY",
+          "description": "County name of the geography. Exposed as a State attribute in the model, keyed on STATE, so it labels but does not slice below state.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "STATE",
+          "description": "Two-letter US state code of the dealer location (e.g. CA, TX, FL), the State level of the Dealer Geography hierarchy. demo2 returns 25 states with FSA work. Example values (not complete): CA, TX, FL, NY, PA, IL, OH, GA, NC, MI.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "REGION",
+          "description": "Dealer sales region, the top level of the Dealer Geography hierarchy. Five regions: Midwest, Northeast, South, Southeast, West (the talk track's four-region list omits Southeast). Values: Midwest = Midwest region (e.g. IL, OH, MI, IN, WI, MO, MN); Northeast = Northeast region (e.g. NY, PA, NJ, MA, MD); South = South region (e.g. TX, TN, AL, LA); Southeast = Southeast region (e.g. FL, NC, GA, VA, SC); West = West region (e.g. CA, WA, AZ, CO).",
+          "terms": [
+            "Dealer Region"
+          ],
+          "pii": "none",
+          "sensitivity": "internal"
+        }
+      ]
+    },
+    {
+      "name": "DIM_DEALER",
+      "description": "Franchised dealers that perform FSA repairs and hold parts inventory, keyed by DEALER_ID. Both the FSA vehicle fact and the inventory snapshot fact join to it, which is what lets execution backlog and parts supply be compared by region, state and dealer. Each dealer points to one DIM_GEOGRAPHY row. Grain: one row per dealer. Answers which dealers carry the outstanding work and the inventory risk. Also called: dealership, retailer, service location.",
+      "columns": [
+        {
+          "name": "DEALER_ID",
+          "description": "Surrogate key of the dealer; FACT_FSA_VEHICLE.DEALER_ID, FACT_PART_INVENTORY_SNAPSHOT.DEALER_ID and DIM_VEHICLE.ORIGINATING_DEALER_ID join to it. The model keys the Dealer Name level on it.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "DEALER_CODE",
+          "description": "Business code of the dealer as used in OEM systems, exposed as a Dealer Name attribute in the model; use it to disambiguate dealers that share a name.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "DEALER_NAME",
+          "description": "Display name of the dealer, the bottom level of the Dealer Geography hierarchy (keyed on DEALER_ID, so two dealers with the same name stay separate).",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "GEOGRAPHY_ID",
+          "description": "Geography of the dealer location; joins to DIM_GEOGRAPHY.GEOGRAPHY_ID for zip, county, state and region (a snowflake join in the Dealer dimension).",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "DEALER_TIER",
+          "description": "Dealer tier or size class assigned by the OEM, exposed as a Dealer Name attribute. Stored values are not documented; check before filtering.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "SERVICE_CAPACITY_SCORE",
+          "description": "Score of the dealer's service-bay throughput capacity (higher means more capacity), exposed as a Dealer Name attribute; useful to separate throughput-limited dealers from parts-limited ones. Scale not documented.",
+          "terms": [
+            "Dealer Throughput"
+          ],
+          "pii": "none",
+          "sensitivity": "internal"
+        }
+      ]
+    },
+    {
+      "name": "DIM_FSA_TYPE",
+      "description": "The kinds of Field Service Action: Safety Recall, Customer Satisfaction Program and Technical Service Bulletin, with urgency and whether the repair is mandatory. It is snowflaked under the FSA Campaign dimension and is the top level of the FSA Campaign hierarchy. Grain: one row per FSA type. Separates safety recalls from goodwill programs and service bulletins, which have different urgency and completion expectations. Also called: campaign type, action type.",
+      "columns": [
+        {
+          "name": "FSA_TYPE_ID",
+          "description": "Surrogate key of the FSA type; DIM_FSA_CAMPAIGN.FSA_TYPE_ID joins to it. The model keys the FSA Type level on it.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "FSA_TYPE_NAME",
+          "description": "Name of the FSA type, the top level of the FSA Campaign hierarchy. Campaign codes carry a matching letter: S = Safety Recall, R = Customer Satisfaction Program, T = Technical Service Bulletin. Values: Safety Recall = Safety defect remedy; 6 campaigns (codes ..S-..); Customer Satisfaction Program = Goodwill / quality program; 3 campaigns (codes ..R-..); Technical Service Bulletin = Service bulletin repair; 1 campaign (24T-007).",
+          "terms": [
+            "FSA Type",
+            "Safety Recall"
+          ],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "URGENCY_LEVEL",
+          "description": "Urgency assigned to the FSA type, exposed as an FSA Type attribute. Stored values are not documented; check before filtering.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "MANDATORY",
+          "description": "TRUE when repairs under this FSA type are mandatory for the owner/dealer (typically safety recalls); exposed as an FSA Type attribute.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        }
+      ]
+    },
+    {
+      "name": "DIM_FSA_CAMPAIGN",
+      "description": "One row per Field Service Action campaign (a recall, satisfaction program or service bulletin), keyed by FSA_CAMPAIGN_ID, with its code, name, defect and remedy text, launch and target completion dates, status and safety flags. Ten campaigns have VIN assignments, launched from 2022-12-15 to 2025-02-12. Both the FSA vehicle fact and the parts requirement fact join to it. Grain: one row per FSA campaign. The unit FSA teams manage and report on: volume, completion progress and parts demand per campaign. Also called: campaign, recall, FSA, field action.",
+      "columns": [
+        {
+          "name": "FSA_CAMPAIGN_ID",
+          "description": "Surrogate key of the campaign; FACT_FSA_VEHICLE.FSA_CAMPAIGN_ID and FACT_FSA_PART_REQUIREMENT.FSA_CAMPAIGN_ID join to it. The model keys the Campaign Code level on it.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "CAMPAIGN_CODE",
+          "description": "Business code of the campaign in the form YY + type letter + '-' + sequence, e.g. '24S-008' (S = Safety Recall, R = Customer Satisfaction Program, T = Technical Service Bulletin); the bottom level of the FSA Campaign hierarchy. The YY is the code year, not always the launch year (24S-004 launched 2023-11-30, 25S-009 2024-12-04). There is no 'FSA-24-007' style code: a question about 'FSA-24-007' means 24T-007. Example values (not complete): 23S-001, 23S-002, 23R-003, 24S-004, 24S-005, 24R-006, 24T-007, 24S-008, 25S-009, 25R-010.",
+          "terms": [
+            "Campaign Code"
+          ],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "CAMPAIGN_NAME",
+          "description": "Descriptive name of the campaign, exposed as a Campaign Code attribute in the model.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "FSA_TYPE_ID",
+          "description": "Type of the campaign; joins to DIM_FSA_TYPE.FSA_TYPE_ID (Safety Recall, Customer Satisfaction Program or Technical Service Bulletin).",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "DEFECT_DESCRIPTION",
+          "description": "Free-text description of the defect the campaign addresses. Not exposed in the semantic model.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "REMEDY_DESCRIPTION",
+          "description": "Free-text description of the repair or remedy dealers perform. Not exposed in the semantic model.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "LAUNCHED_DATE",
+          "description": "Date the campaign launched (e.g. 2024-06-17 for 24T-007). The fact's LAUNCHED_DATE_ID carries the same date per row and is what the Launched Date role uses; this column is a Campaign Code attribute in the model. Example values (not complete): 2022-12-15, 2024-06-17, 2025-02-12.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "TARGET_COMPLETION_DATE",
+          "description": "Date by which the OEM aims to complete the campaign; exposed as a Campaign Code attribute. Compare with completion dates to judge whether a campaign is behind plan.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "STATUS",
+          "description": "Lifecycle status of the campaign. The NLQ docs filter 'active' campaigns with STATUS = 'Active'; the full value list was not available to this backfill (the column is not visible through demo2), so check the stored values before filtering. Example values (not complete): Active.",
+          "terms": [
+            "Active Campaign"
+          ],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "NHTSA_FILED",
+          "description": "TRUE when the campaign was filed with the US federal vehicle-safety regulator (NHTSA), as safety recalls are; exposed as a Campaign Code attribute.",
+          "terms": [
+            "Safety Recall"
+          ],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "SAFETY_CRITICAL",
+          "description": "TRUE for campaigns that fix a safety-critical defect; 'safety-critical campaigns' in a question means SAFETY_CRITICAL = TRUE. Not visible through demo2, so this backfill used FSA Type = 'Safety Recall' as the proxy; whether the two sets match is unverified.",
+          "terms": [
+            "Safety Critical"
+          ],
+          "pii": "none",
+          "sensitivity": "internal"
+        }
+      ]
+    },
+    {
+      "name": "DIM_SUPPLIER",
+      "description": "Parts suppliers with country, tier, capacity score, on-time delivery rate and contract start, keyed by SUPPLIER_ID. No fact joins to it directly: it is reached through DIM_PART.SUPPLIER_ID (an embedded Part > Supplier relationship in the model), so supplier questions roll up parts requirement and inventory facts through the part. Grain: one row per supplier. Shows which suppliers the active FSAs depend on and where supply risk is concentrated. Also called: vendor, tier-1 supplier, parts supplier.",
+      "columns": [
+        {
+          "name": "SUPPLIER_ID",
+          "description": "Surrogate key of the supplier; DIM_PART.SUPPLIER_ID joins to it. The model keys the Supplier Name level on it.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "SUPPLIER_NAME",
+          "description": "Name of the (fictional) supplier, the bottom level of the Supplier hierarchy, e.g. Helix Components, Yardline Industries, Talon Industries. Names are similar across suppliers (Helix Components vs Helix Co. vs Helix Corp.); group by SUPPLIER_ID. Example values (not complete): Helix Components, Yardline Industries, Talon Industries, Whetstone Engineering, Vector Co..",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "SUPPLIER_COUNTRY",
+          "description": "Country the supplier ships from, the top level of the Supplier hierarchy. Values seen through demo2 include USA, Canada, Mexico, Germany, Japan, China and South Korea (a sample, not the full list). Example values (not complete): USA, Canada, Mexico, Germany, Japan, China, South Korea.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "SUPPLIER_TIER",
+          "description": "Supply-chain tier of the supplier ('tier-1' supplies the OEM directly); exposed as a Supplier Name attribute. The stored form (e.g. 'Tier 1' or '1') is not documented; check before filtering.",
+          "terms": [
+            "Supplier Tier"
+          ],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "CAPACITY_SCORE",
+          "description": "Score of the supplier's spare production capacity (higher means more headroom), exposed as a Supplier Name attribute. Scale not documented.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "confidential"
+        },
+        {
+          "name": "ON_TIME_DELIVERY_RATE",
+          "description": "Share of the supplier's deliveries that arrive on time, a static attribute (one value per supplier), not an aggregable measure. Rank or filter suppliers by it; never sum it, and average it only with an explicit note that it is unweighted. Scale (0-1 or 0-100) not documented.",
+          "terms": [
+            "On-Time Delivery Rate"
+          ],
+          "pii": "none",
+          "sensitivity": "confidential"
+        },
+        {
+          "name": "CONTRACT_START_DATE",
+          "description": "Date the current supply contract with the supplier started. Not exposed in the semantic model.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        }
+      ]
+    },
+    {
+      "name": "DIM_PART",
+      "description": "Service parts used by FSA remedies, keyed by PART_ID, with part number, name, category, unit cost, standard lead time and the single supplier that provides the part. Both the parts requirement fact and the inventory snapshot fact join to it; it is the Part Category > Part Name hierarchy and the path to Supplier. Grain: one row per part. Rolls parts demand and inventory up to category and supplier. Also called: service part, component, SKU.",
+      "columns": [
+        {
+          "name": "PART_ID",
+          "description": "Surrogate key of the part; FACT_FSA_PART_REQUIREMENT.PART_ID and FACT_PART_INVENTORY_SNAPSHOT.PART_ID join to it. The model keys the Part Name level on it.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "PART_NUMBER",
+          "description": "OEM part number, exposed as a Part Name attribute; use it to identify a part unambiguously.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "PART_NAME",
+          "description": "Descriptive part name, the bottom level of the Part hierarchy (keyed on PART_ID), e.g. Strut Assembly Front, Fuel Pump Assembly, Airbag Inflator Driver. Example values (not complete): Strut Assembly Front, Door Latch, Fuel Pump Assembly, Airbag Inflator Driver, Catalytic Converter, AC Compressor.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "PART_CATEGORY",
+          "description": "Functional category of the part, the top level of the Part hierarchy. Values come from demo2 (categories with facts plus sampled dimension values), not a complete list. Example values (not complete): Airbag/Restraint, Body, Brake System, Engine, Exhaust, Fuel System, HVAC, Suspension, Electrical/Electronic, Lighting.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "SUPPLIER_ID",
+          "description": "The one supplier of the part; joins to DIM_SUPPLIER.SUPPLIER_ID. The model exposes this as an embedded Part Name -> Supplier Name relationship, so supplier questions roll part-level facts up through it.",
+          "terms": [
+            "Single-Sourced Part"
+          ],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "UNIT_COST",
+          "description": "Cost of one unit of the part to the OEM, a part attribute (not a measure). Multiply by TOTAL_QTY_REQUIRED to estimate FSA parts spend; never sum UNIT_COST itself. Unit: USD.",
+          "terms": [
+            "FSA Parts Spend"
+          ],
+          "pii": "none",
+          "sensitivity": "confidential"
+        },
+        {
+          "name": "STANDARD_LEAD_TIME_DAYS",
+          "description": "Normal supplier lead time for the part in days, a part attribute; compare with the campaign-specific ESTIMATED_LEAD_TIME_DAYS on the requirement fact. Unit: days.",
+          "terms": [
+            "Lead Time"
+          ],
+          "pii": "none",
+          "sensitivity": "internal"
+        }
+      ]
+    },
+    {
+      "name": "DIM_VEHICLE_MODEL",
+      "description": "Vehicle models (nameplates) with class, segment and launch year, keyed by MODEL_ID. It is snowflaked under the Vehicle dimension (DIM_VEHICLE.MODEL_ID) and supplies the Vehicle Class > Model Name levels. Eight fictional models have FSA work: Aurora and Bolt (Sedan), Comet, Helios and Nova (SUV), Atlas (Crossover), Orion and Pioneer (Truck). Grain: one row per vehicle model (nameplate). Shows which model lines drive recall activity. Also called: model line, nameplate, vehicle line.",
+      "columns": [
+        {
+          "name": "MODEL_ID",
+          "description": "Surrogate key of the vehicle model; DIM_VEHICLE.MODEL_ID joins to it. The model keys the Model Name level on it.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "MODEL_NAME",
+          "description": "Fictional nameplate of the model, the Model level of the Vehicle hierarchy. Example values (not complete): Aurora, Bolt, Comet, Helios, Nova, Atlas, Orion, Pioneer.",
+          "terms": [
+            "Model Line"
+          ],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "VEHICLE_CLASS",
+          "description": "Body class of the model, the top level of the Vehicle hierarchy. Values: Sedan = Passenger sedan (Aurora, Bolt); SUV = Sport utility vehicle (Comet, Helios, Nova); Crossover = Crossover (Atlas); Truck = Pickup truck (Orion, Pioneer).",
+          "terms": [
+            "Model Line"
+          ],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "SEGMENT",
+          "description": "Market segment of the model (e.g. size or price band), exposed as a Model Name attribute. Stored values are not documented.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "LAUNCH_YEAR",
+          "description": "Year the model (nameplate) was first launched, exposed as a Model Name attribute. Not the FSA campaign launch year.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        }
+      ]
+    },
+    {
+      "name": "DIM_VEHICLE",
+      "description": "Individual vehicles, keyed by VEHICLE_ID, with VIN, model, model year, production date, plant, powertrain, trim, color and originating dealer. FACT_FSA_VEHICLE.VEHICLE_ID joins to it; it points to DIM_VEHICLE_MODEL for class and model and is the Model Year > VIN levels of the Vehicle hierarchy. Over 410,950 distinct vehicles have at least one FSA assignment. Grain: one row per vehicle (VIN). Identifies affected vehicles and lets recall volume roll up by model line, model year and build attributes. Also called: VIN, car, unit.",
+      "columns": [
+        {
+          "name": "VEHICLE_ID",
+          "description": "Surrogate key of the vehicle; FACT_FSA_VEHICLE.VEHICLE_ID joins to it. Affected VIN Count is COUNT(DISTINCT) of this key on the fact. The model keys the VIN level on it.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "VIN",
+          "description": "17-character Vehicle Identification Number (synthetic), the bottom level of the Vehicle hierarchy. Treated as indirect personal data because a real VIN links to a registered owner.",
+          "terms": [
+            "Affected VIN"
+          ],
+          "pii": "indirect",
+          "sensitivity": "confidential"
+        },
+        {
+          "name": "MODEL_ID",
+          "description": "Model (nameplate) of the vehicle; joins to DIM_VEHICLE_MODEL.MODEL_ID (a snowflake join in the Vehicle dimension).",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "MODEL_YEAR",
+          "description": "Model year of the vehicle, the Model Year level of the Vehicle hierarchy (keyed on MODEL_ID + MODEL_YEAR, so it is always within a model).",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "PRODUCTION_DATE",
+          "description": "Date the vehicle was built. Not exposed in the semantic model.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "ASSEMBLY_PLANT",
+          "description": "Plant that assembled the vehicle, exposed as a VIN attribute; useful to trace a defect to a plant. Stored values are not documented.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "ENGINE_TYPE",
+          "description": "Engine or powertrain type of the vehicle, exposed as a VIN attribute. Stored values are not documented.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "TRANSMISSION_TYPE",
+          "description": "Transmission type of the vehicle, exposed as a VIN attribute. Stored values are not documented.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "TRIM_LEVEL",
+          "description": "Trim level of the vehicle, exposed as a VIN attribute. Stored values are not documented.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "COLOR",
+          "description": "Exterior color of the vehicle, exposed as a VIN attribute.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "ORIGINATING_DEALER_ID",
+          "description": "Dealer that originally sold the vehicle; joins to DIM_DEALER.DEALER_ID. The semantic model does not use it: FSA work is attributed to FACT_FSA_VEHICLE.DEALER_ID, the dealer assigned to the repair.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        }
+      ]
+    },
+    {
+      "name": "FACT_FSA_VEHICLE",
+      "description": "One row per vehicle assigned to an FSA campaign, carrying the assigned dealer, the four milestone dates (launched, notified, scheduled, completed), the current completion status and day counts. demo2 returns 770,559 rows over 10 campaigns and 410,950 distinct vehicles (a vehicle can be in several campaigns, but appears once per campaign). Status is as of 2025-05-14: 334,709 Completed, 244,646 Open, 132,414 Scheduled, 58,790 In-Progress. Grain: one row per FSA campaign x vehicle (VIN assignment). The execution record of every FSA: how many vehicles are affected, notified, scheduled and repaired, where and how fast. Also called: VIN assignments, campaign vehicles, recall population, FSA execution.",
+      "columns": [
+        {
+          "name": "FSA_VEHICLE_ID",
+          "description": "Surrogate key of the VIN assignment row. FSA Vehicle Row Count counts it (770,559 on demo2), which is the number of VIN assignments, not of distinct vehicles.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "FSA_CAMPAIGN_ID",
+          "description": "Campaign the vehicle is assigned to; joins to DIM_FSA_CAMPAIGN.FSA_CAMPAIGN_ID (FSA Campaign dimension, Campaign Code level).",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "VEHICLE_ID",
+          "description": "Vehicle affected by the campaign; joins to DIM_VEHICLE.VEHICLE_ID (Vehicle dimension, VIN level). Affected VIN Count = COUNT(DISTINCT VEHICLE_ID).",
+          "terms": [
+            "Affected VIN"
+          ],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "DEALER_ID",
+          "description": "Dealer assigned to perform the repair; joins to DIM_DEALER.DEALER_ID (Dealer dimension, Dealer Name level), and through it to state and region.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "LAUNCHED_DATE_ID",
+          "description": "Campaign launch date for the row (the same for every row of a campaign); joins to DIM_DATE.DATE_ID as the Launched Date role. Use it for 'launched', 'affected' and campaign-age questions.",
+          "terms": [
+            "Role-Played Date"
+          ],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "NOTIFICATION_DATE_ID",
+          "description": "Date the owner was notified of the campaign; joins to DIM_DATE.DATE_ID as the Notification Date role. In demo2 notifications land 3 to 14 days after launch; Notification SLA compares this date with the launch date.",
+          "terms": [
+            "Notification SLA",
+            "Role-Played Date"
+          ],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "SCHEDULED_DATE_ID",
+          "description": "Date the repair appointment was scheduled; joins to DIM_DATE.DATE_ID as the Scheduled Date role. Whether it is populated for open rows is not documented.",
+          "terms": [
+            "Role-Played Date"
+          ],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "COMPLETION_DATE_ID",
+          "description": "Date the repair was completed; joins to DIM_DATE.DATE_ID as the Completion Date role. Use it for 'completed' / 'velocity' questions. It appears to be empty (or not a real date) for rows that are not Completed, so any Completion Date slice drops open work; check with nlq_smoke_tests.sql CHECK B.",
+          "terms": [
+            "Role-Played Date"
+          ],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "COMPLETION_STATUS",
+          "description": "Current execution status of the VIN assignment as of 2025-05-14. The four status flags (IS_COMPLETED, IS_OPEN, IS_SCHEDULED, IS_IN_PROGRESS) are built from it; the counts below sum exactly to the 770,559 rows, so the list is complete. Values: Completed = Remedy performed (334,709 rows); Open = Notified or pending, no appointment yet (244,646 rows); Scheduled = Repair appointment booked, not started (132,414 rows); In-Progress = Repair under way at the dealer (58,790 rows).",
+          "terms": [
+            "Completion Status",
+            "Outstanding Work"
+          ],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "DAYS_SINCE_LAUNCH",
+          "description": "Days from the campaign launch date to the data's as-of date, 2025-05-14 (e.g. 731 for 23R-003, launched 2023-05-14). It is the same on every row of a campaign, whatever the status, so it measures campaign age rather than how long a VIN has been waiting. Aggregation: avg (non-additive). Unit: days.",
+          "terms": [
+            "Days Since Launch"
+          ],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "DAYS_TO_COMPLETION",
+          "description": "Days from launch (or notification; the anchor is not documented) to repair completion for the VIN. Average it, never sum it. In demo2 it averages 41.9 to 42.1 days for every campaign and region, so it does not discriminate between them. Presumably empty for rows not yet completed. Aggregation: avg (non-additive). Unit: days.",
+          "terms": [
+            "Days to Completion"
+          ],
+          "pii": "none",
+          "sensitivity": "internal"
+        }
+      ]
+    },
+    {
+      "name": "FACT_FSA_PART_REQUIREMENT",
+      "description": "Parts each campaign's remedy needs: quantity per vehicle, total quantity required (affected VINs x quantity per vehicle) and estimated lead time, dated by an as-of date. In demo2 there are 11 rows: one per campaign x part, dated at the campaign launch, for 8 of the 10 campaigns (24S-005 and 24T-007 have none). Total Parts Required is 973,244. Grain: one row per FSA campaign x part x as-of date. Sizes parts demand per campaign and links campaigns to parts and suppliers. Also called: parts demand, bill of materials, remedy parts.",
+      "columns": [
+        {
+          "name": "FSA_PART_REQ_ID",
+          "description": "Surrogate key of the campaign x part requirement row.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "FSA_CAMPAIGN_ID",
+          "description": "Campaign whose remedy needs the part; joins to DIM_FSA_CAMPAIGN.FSA_CAMPAIGN_ID. This is the only campaign-to-part link in the data.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "PART_ID",
+          "description": "Part the remedy needs; joins to DIM_PART.PART_ID and through it to the part's supplier.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "AS_OF_DATE_ID",
+          "description": "Date the requirement is stated as of; joins to DIM_DATE.DATE_ID as the As Of Date role. In demo2 it equals the campaign launch date on every row.",
+          "terms": [
+            "Role-Played Date"
+          ],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "QTY_REQUIRED_PER_VEHICLE",
+          "description": "Units of the part one vehicle's repair needs (1 for most parts, 2 for Strut Assembly Front, 4 for Door Latch). Average it (Avg Qty Per Vehicle); summing it across rows is meaningless. Aggregation: avg (non-additive). Unit: units per vehicle.",
+          "terms": [
+            "Qty per Vehicle"
+          ],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "TOTAL_QTY_REQUIRED",
+          "description": "Total units of the part the campaign needs: affected vehicles x quantity per vehicle (e.g. 25S-009: 78,395 VINs x 2 struts = 156,790). Additive across campaigns, parts and as-of dates; Total Parts Required sums it. Aggregation: sum (additive). Unit: units.",
+          "terms": [
+            "Parts Requirement"
+          ],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "ESTIMATED_LEAD_TIME_DAYS",
+          "description": "Estimated days to obtain the part for this campaign (7 to 30 in demo2). Average it (Avg Estimated Lead Time Days), never sum it. Aggregation: avg (non-additive). Unit: days.",
+          "terms": [
+            "Lead Time"
+          ],
+          "pii": "none",
+          "sensitivity": "internal"
+        }
+      ]
+    },
+    {
+      "name": "FACT_PART_INVENTORY_SNAPSHOT",
+      "description": "Monthly snapshot of each dealer's stock of FSA parts: on hand, on order, allocated to repairs, and days of supply, plus a stockout-risk flag (days of supply under 7). Snapshots run monthly from 2023-01-01 to 2025-05-01. Quantities are balances: never add them across snapshot dates. The latest snapshot (2025-05-01) holds only three parts: Strut Assembly Front, Catalytic Converter and AC Compressor. Grain: one row per dealer x part x snapshot date (monthly, on the 1st). Shows whether dealers have the parts to complete open FSA work and where stockouts threaten throughput. Also called: dealer inventory, stock levels, parts on hand.",
+      "columns": [
+        {
+          "name": "INVENTORY_SNAPSHOT_ID",
+          "description": "Surrogate key of the dealer x part x snapshot row.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "DEALER_ID",
+          "description": "Dealer holding the stock; joins to DIM_DEALER.DEALER_ID (Dealer dimension, shared with the FSA vehicle fact).",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "PART_ID",
+          "description": "Part counted; joins to DIM_PART.PART_ID (Part dimension, shared with the requirement fact) and through it to the supplier.",
+          "terms": [],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "SNAPSHOT_DATE_ID",
+          "description": "Date of the snapshot (the 1st of each month); joins to DIM_DATE.DATE_ID as the Snapshot Date role. Filter to one snapshot (latest: 2025-05-01) for any stock-level answer.",
+          "terms": [
+            "Role-Played Date"
+          ],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "ON_HAND_QTY",
+          "description": "Units of the part physically in stock at the dealer on the snapshot date. A balance: sum across dealers and parts within one snapshot, never across snapshots (latest snapshot total 66,554; all snapshots summed 2,111,259). Aggregation: sum (semi-additive). Unit: units.",
+          "terms": [
+            "On-Hand Inventory"
+          ],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "ON_ORDER_QTY",
+          "description": "Units of the part ordered from the supplier and not yet received (incoming supply) on the snapshot date. A balance: sum within one snapshot only (28,365 on 2025-05-01). Aggregation: sum (semi-additive). Unit: units.",
+          "terms": [
+            "On-Order Quantity"
+          ],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "ALLOCATED_QTY",
+          "description": "Units of on-hand stock already committed to scheduled repairs on the snapshot date. A balance: sum within one snapshot only (16,849 on 2025-05-01). Aggregation: sum (semi-additive). Unit: units.",
+          "terms": [
+            "Allocated Quantity"
+          ],
+          "pii": "none",
+          "sensitivity": "internal"
+        },
+        {
+          "name": "DAYS_OF_SUPPLY",
+          "description": "How many days the dealer's stock of the part covers at the current usage rate, on the snapshot date. Average it within one snapshot (Avg Days of Supply, 30.5 days on 2025-05-01); never sum it. Under 7 days counts as stockout risk. Aggregation: avg (non-additive). Unit: days.",
+          "terms": [
+            "Days of Supply",
+            "Stockout Risk"
+          ],
+          "pii": "none",
+          "sensitivity": "internal"
+        }
+      ]
+    }
+  ]
+}

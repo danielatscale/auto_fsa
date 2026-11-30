@@ -1,0 +1,3346 @@
+# OSI (Open Semantic Interchange / Apache Ossie) 0.1.1 semantic model for auto_fsa.
+# Rendered from metadata/catalog.yaml. Validated against scripts/schemas/osi-0.1.1.schema.json.
+# Expressions use ANSI_SQL (0.1.1 has no BigQuery dialect). Extra semantics (additivity,
+# classification, glossary, hierarchies, NLQs) are in custom_extensions[COMMON].data as JSON.
+version: 0.1.1
+semantic_model:
+- name: auto_fsa
+  description: 'Automotive Field Service Action Execution and Parts Supply. Synthetic field service action
+    (FSA) data for a fictional automotive OEM: ten campaigns (safety recalls, customer satisfaction programs
+    and a technical service bulletin) launched from December 2022 to February 2025, 770,559 VIN assignments
+    over 410,950 vehicles, the parts each remedy needs, and monthly dealer parts inventory snapshots.
+    Three facts (VIN assignments, part requirements, inventory snapshots) share dealer, campaign, part,
+    supplier, vehicle and a calendar role-played six ways. It answers how many vehicles each campaign
+    affects and where, how fast dealers complete repairs, whether owners were notified on time, which
+    parts and suppliers constrain completion, and which model lines drive recall activity. The data lives
+    in Snowflake (SE_DEMO_LIBRARY.AUTO_FSA) behind an AtScale SML model; this catalog was backfilled on
+    2026-11-26 from that model, the SE''s NLQ docs and talk track, and answers from the deployed model,
+    without access to the data. The SML carries no descriptions, so every description here was written
+    after the fact. An OEM runs several FSAs at once across thousands of dealers. Program leads need to
+    know where work is landing, whether parts supply or dealer throughput is holding campaigns back, and
+    where supplier risk lives, and they want to ask in plain language and get one governed answer. The
+    demo shows five roles (FSA team lead, operations analyst, parts planning manager, supplier quality
+    manager, executive) asking those questions of one semantic model.'
+  ai_context:
+    instructions: 'Current period is 2025-05-14. Resolve ''today'', ''now'', ''current'' and ''as of today''
+      against 2025-05-14 (the as-of date implied by DAYS_SINCE_LAUNCH), not today''s date. ''Last year''
+      = 2024, ''this year'' = 2025 to 2025-05-14. For inventory questions use the latest snapshot, 2025-05-01,
+      unless a date is given; snapshots are monthly on the 1st. Pick the date role from the verb: launched
+      / affected -> LAUNCHED_DATE_ID; notified -> NOTIFICATION_DATE_ID; scheduled -> SCHEDULED_DATE_ID;
+      completed / velocity -> COMPLETION_DATE_ID; parts required -> AS_OF_DATE_ID; inventory -> SNAPSHOT_DATE_ID.
+      All join DIM_DATE.DATE_ID. Affected VIN Count is COUNT(DISTINCT VEHICLE_ID); for total VIN assignments
+      use COUNT(FSA_VEHICLE_ID) (FSA Vehicle Row Count). Above campaign level, compute completion rate
+      as completed assignments / all assignments (SUM(IS_COMPLETED) / COUNT(FSA_VEHICLE_ID)) and say so;
+      the model''s Completion Rate is valid per campaign only. ''Open'' in the model means COMPLETION_STATUS
+      = ''Open'' only. For ''outstanding'', ''remaining'' or ''not completed'' include Scheduled and In-Progress,
+      and state which definition the answer uses. Sum ON_HAND_QTY, ON_ORDER_QTY, ALLOCATED_QTY and IS_STOCKOUT_RISK
+      within one snapshot date only; average DAYS_OF_SUPPLY within one snapshot. Stockout risk = DAYS_OF_SUPPLY
+      < 7 (IS_STOCKOUT_RISK = 1); Stockout Risk Count counts dealer x part positions, not units. Reach
+      suppliers through DIM_PART.SUPPLIER_ID; no fact joins DIM_SUPPLIER directly. Campaign codes look
+      like ''24T-007''. Map ''FSA-24-007'' and similar to the code with the same year digits and sequence
+      (24T-007). Safety-critical = DIM_FSA_CAMPAIGN.SAFETY_CRITICAL = TRUE; if unavailable, say you used
+      FSA_TYPE_NAME = ''Safety Recall'' as a proxy. Notification SLA = notification within 7 days of launch;
+      compute it from NOTIFICATION_DATE_ID and LAUNCHED_DATE_ID via DIM_DATE (no model metric exists).
+      Treat ON_TIME_DELIVERY_RATE and UNIT_COST as attributes: rank or filter by them, multiply UNIT_COST
+      by quantities, never sum them. Summing Completed VIN Count and dividing by Affected VIN Count across
+      several campaigns gives 81.4% overall, nearly double the real 43.4%. Use COUNT(FSA_VEHICLE_ID) as
+      the denominator above campaign level. Slicing Completion Rate by Completion Date returns about 100%
+      or more, because only completed vehicles have a completion date. Filter or group completion-rate
+      questions by Launched Date or campaign instead. Summing ON_HAND_QTY with no snapshot filter adds
+      29 monthly balances (2,111,259 instead of 66,554). Filter to one SNAPSHOT_DATE_ID first. Joining
+      inventory to campaigns through PART_ID and then summing per campaign double counts stock shared
+      by campaigns that use the same part. Report inventory per part or dealer, and use the campaign link
+      only to pick which parts to show. In AtScale, inventory metrics sliced by campaign repeat the overall
+      total on every campaign row (unrelated dimensions: repeat). Slice inventory by part, supplier, dealer,
+      region or snapshot date instead. Asking for parts needed ''over the next 30 days'' returns nothing,
+      because requirements are dated at campaign launch. Answer with the total requirement and say that
+      forward-dated demand is not in the data. Filtering CAMPAIGN_CODE = ''FSA-24-007'' returns zero rows.
+      Use the stored code format, here ''24T-007''. Reading Open VIN Count as all outstanding work misses
+      191,204 Scheduled and In-Progress assignments. Add them when the question means ''not completed''.
+      Assuming the code year is the launch year misplaces campaigns (24S-004 launched in 2023, 25S-009
+      in 2024). Filter launch periods with LAUNCHED_DATE_ID.'
+    examples:
+    - How many vehicles are affected by FSA-24-007, and where are they?
+    - What's our overall completion rate by campaign? By dealer region?
+    - Which campaigns are stalled - and is it parts supply or dealer throughput?
+    - What's the time from campaign launch to first completion at each dealer region?
+    - Show me weekly completion velocity for the last 12 weeks per campaign.
+    - Which 10 dealers have the most outstanding completions across all active campaigns?
+    - For safety-critical campaigns, what's our days-to-notification SLA performance?
+    - How does completion rate compare between safety recalls and customer satisfaction programs?
+    - What parts do we need over the next 30 days across all open FSAs?
+    - Which parts are at risk of stockout given current dealer inventory and incoming shipments?
+    - What's our days-of-supply by part category in each region?
+    - Which tier-1 suppliers are bottlenecks for our active FSAs?
+    - Compare on-time delivery rates across our top suppliers.
+    - Which parts are single-sourced and tied to safety-critical campaigns?
+    - What's our total open-FSA volume and how does it trend over time?
+    - Compare this quarter's FSA-driven parts spend to prior quarters.
+    - Which model lines are driving the most recall activity?
+    - For each campaign launched last year, what percent of affected vehicles have we completed as of
+      today, and how does that compare to the same window last year?
+    - Of vehicles affected by safety-critical campaigns launched 90+ days ago and still open, where are
+      they concentrated by dealer region and what's the parts stockout situation there?
+    - Which suppliers are tied to those at-risk parts?
+    - How does this year's completion rate compare to last year's?
+  datasets:
+  - name: DIM_DATE
+    source: SE_DEMO_LIBRARY.AUTO_FSA.DIM_DATE
+    unique_keys:
+    - - DATE_ID
+    description: 'Calendar dimension with one row per day, keyed by DATE_ID. It is role-played six ways
+      in the semantic model: Launched, Notification, Scheduled and Completion dates on the FSA vehicle
+      fact, As Of date on the parts requirement fact and Snapshot date on the inventory fact. Calendar
+      values seen through the model run from 2022-11-15 into 2025. Grain: one row per calendar day.'
+    ai_context:
+      instructions: 'Lets every question say when something happened (launched, notified, scheduled, completed,
+        required, counted) and roll it up by year, quarter, month or week. No declared primary key (the
+        SML records none); the key named in natural_key has not been verified unique. Row count unknown:
+        no data or profile was available to this backfill. The DATE_ID format (e.g. YYYYMMDD) is not documented;
+        always join on it rather than parsing it.'
+      synonyms:
+      - calendar
+      - date dimension
+      - time
+      examples:
+      - Show weekly completions for the last 12 weeks.
+      - Trend open VINs by launched quarter.
+    fields:
+    - name: DATE_ID
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: DATE_ID
+      dimension:
+        is_time: false
+      label: Date ID
+      description: Surrogate key of the calendar day; every *_DATE_ID column on the three facts joins
+        to it (Launched, Notification, Scheduled, Completion, As Of and Snapshot roles). Its format is
+        not documented, so join on it and filter on CALENDAR_DATE or YEAR / QUARTER / MONTH / WEEK_OF_YEAR.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "identifier", "semantic_role": "key", "nullable":
+          false, "hierarchy": {"name": "Calendar", "level": "Day"}, "classification": {"pii": "none",
+          "sensitivity": "internal"}, "quality_checks": ["not_null", "unique"]}'
+    - name: CALENDAR_DATE
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: CALENDAR_DATE
+      dimension:
+        is_time: true
+      label: Calendar Date
+      description: The calendar day the row represents, used as the Day level name in every role-played
+        date hierarchy. demo2 shows it as a timestamp at midnight (e.g. 2025-05-01 00:00:00), so cast
+        to DATE before comparing with date literals.
+      ai_context:
+        examples:
+        - '2022-11-15'
+        - '2025-05-01'
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "TIMESTAMP_NTZ(9)", "logical_type": "date", "semantic_role": "time", "nullable":
+          false, "hierarchy": {"name": "Calendar", "level": "Day"}, "classification": {"pii": "none",
+          "sensitivity": "internal"}, "quality_checks": ["not_null", "unique"], "values_complete": false}'
+    - name: YEAR
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: YEAR
+      dimension:
+        is_time: false
+      label: Year
+      description: Calendar year of the day (e.g. 2024), the top level of the Calendar and Calendar Week
+        hierarchies. Facts in this demo fall in 2022 to 2025.
+      ai_context:
+        examples:
+        - '2022'
+        - '2023'
+        - '2024'
+        - '2025'
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "integer", "semantic_role": "attribute",
+          "nullable": false, "hierarchy": {"name": "Calendar", "level": "Year"}, "classification": {"pii":
+          "none", "sensitivity": "internal"}, "values_complete": false}'
+    - name: QUARTER
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: QUARTER
+      dimension:
+        is_time: false
+      label: Quarter
+      description: Calendar quarter number 1 to 4 within YEAR; the model keys the Quarter level on YEAR
+        + QUARTER, so always pair it with YEAR.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "integer", "semantic_role": "attribute",
+          "nullable": true, "range": {"min": 1, "max": 4}, "hierarchy": {"name": "Calendar", "level":
+          "Quarter"}, "classification": {"pii": "none", "sensitivity": "internal"}}'
+    - name: MONTH
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: MONTH
+      dimension:
+        is_time: false
+      label: Month
+      description: Calendar month number 1 to 12 within YEAR; the model keys the Month level on YEAR +
+        MONTH and shows the number as the name.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "integer", "semantic_role": "attribute",
+          "nullable": true, "range": {"min": 1, "max": 12}, "hierarchy": {"name": "Calendar", "level":
+          "Month"}, "classification": {"pii": "none", "sensitivity": "internal"}}'
+    - name: WEEK_OF_YEAR
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: WEEK_OF_YEAR
+      dimension:
+        is_time: false
+      label: Week of Year
+      description: Week number within YEAR, the Week level of the Calendar Week hierarchy (keyed on YEAR
+        + WEEK_OF_YEAR). The week-numbering convention (ISO or not) is not documented.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "integer", "semantic_role": "attribute",
+          "nullable": true, "range": {"min": 1, "max": 53}, "hierarchy": {"name": "Calendar Week", "level":
+          "Week"}, "classification": {"pii": "none", "sensitivity": "internal"}}'
+    - name: DAY_OF_WEEK
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: DAY_OF_WEEK
+      dimension:
+        is_time: false
+      label: Day of Week
+      description: Name or label of the weekday for the day, exposed in the model as a Day attribute.
+        The stored format (e.g. 'Monday' or 'Mon') is not documented; check before filtering.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "VARCHAR(16777216)", "logical_type": "text", "semantic_role": "attribute",
+          "nullable": true, "classification": {"pii": "none", "sensitivity": "internal"}}'
+    - name: IS_WEEKEND
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: IS_WEEKEND
+      dimension:
+        is_time: false
+      label: Is Weekend
+      description: TRUE when the day falls on a weekend, exposed in the model as a Day attribute for weekday/weekend
+        splits.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "BOOLEAN", "logical_type": "boolean", "semantic_role": "flag", "nullable":
+          true, "classification": {"pii": "none", "sensitivity": "internal"}}'
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"label": "Date", "role": "dimension", "scd_type": 0, "grain": "one row per calendar day",
+        "time_column": "CALENDAR_DATE", "refresh_cadence": "static synthetic demo data", "lineage": {"source_file":
+        "Snowflake SE_DEMO_LIBRARY.AUTO_FSA.DIM_DATE (no CSV in this bundle); SML dataset datasets/DIM_DATE.yml
+        in the auto_fsa repo", "generator": "not in this bundle (the demo data generator was not shared
+        with the SML repo)", "method": "Synthetic demo data for a fictional automotive OEM, loaded before
+        the SML model was built. Columns and types come from the SML dataset; values quoted here come
+        from the deployed AtScale model on demo2 (2026-11-26). Description written after the fact (2026-11-26
+        backfill): the SML carries no descriptions, so it was written from the SML definition, the SE''s
+        talk track and NLQ docs, and answers from the deployed AtScale model on demo2."}, "tags": ["calendar",
+        "role-played"]}'
+  - name: DIM_GEOGRAPHY
+    source: SE_DEMO_LIBRARY.AUTO_FSA.DIM_GEOGRAPHY
+    unique_keys:
+    - - GEOGRAPHY_ID
+    description: 'US geography of dealer locations: zip, county, state and sales region, keyed by GEOGRAPHY_ID.
+      It is snowflaked under the Dealer dimension (DIM_DEALER.GEOGRAPHY_ID) and supplies the Region >
+      State levels of the Dealer Geography hierarchy. Grain: one row per geography (zip code area).'
+    ai_context:
+      instructions: 'Rolls dealers up to state and region so FSA execution and parts supply can be compared
+        geographically. No declared primary key (the SML records none); the key named in natural_key has
+        not been verified unique. Row count unknown: no data or profile was available to this backfill.
+        In the model, County and Zip are keyed on STATE, so they do not slice facts below state level.'
+      synonyms:
+      - dealer geography
+      - location
+      - territory
+      examples:
+      - Where are the vehicles affected by 24T-007 by region and state?
+    fields:
+    - name: GEOGRAPHY_ID
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: GEOGRAPHY_ID
+      dimension:
+        is_time: false
+      label: Geography ID
+      description: Surrogate key of the geography row; DIM_DEALER.GEOGRAPHY_ID joins to it. Hidden in
+        the model (Geography Key level).
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "identifier", "semantic_role": "key", "nullable":
+          false, "classification": {"pii": "none", "sensitivity": "internal"}, "quality_checks": ["not_null",
+          "unique"]}'
+    - name: ZIP
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: ZIP
+      dimension:
+        is_time: false
+      label: Zip
+      description: US zip code of the geography, stored as text to keep leading zeros. Exposed as a State
+        attribute in the model, keyed on STATE, so it labels but does not slice below state.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "VARCHAR(16777216)", "logical_type": "text", "semantic_role": "attribute",
+          "nullable": true, "classification": {"pii": "indirect", "sensitivity": "internal"}}'
+    - name: COUNTY
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: COUNTY
+      dimension:
+        is_time: false
+      label: County
+      description: County name of the geography. Exposed as a State attribute in the model, keyed on STATE,
+        so it labels but does not slice below state.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "VARCHAR(16777216)", "logical_type": "text", "semantic_role": "attribute",
+          "nullable": true, "classification": {"pii": "none", "sensitivity": "internal"}}'
+    - name: STATE
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: STATE
+      dimension:
+        is_time: false
+      label: State
+      description: Two-letter US state code of the dealer location (e.g. CA, TX, FL), the State level
+        of the Dealer Geography hierarchy. demo2 returns 25 states with FSA work.
+      ai_context:
+        examples:
+        - CA
+        - TX
+        - FL
+        - NY
+        - PA
+        - IL
+        - OH
+        - GA
+        - NC
+        - MI
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "VARCHAR(16777216)", "logical_type": "category", "semantic_role": "attribute",
+          "nullable": true, "hierarchy": {"name": "Dealer Geography", "level": "State"}, "classification":
+          {"pii": "none", "sensitivity": "internal"}, "values_complete": false}'
+    - name: REGION
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: REGION
+      dimension:
+        is_time: false
+      label: Region
+      description: 'Dealer sales region, the top level of the Dealer Geography hierarchy. Five regions:
+        Midwest, Northeast, South, Southeast, West (the talk track''s four-region list omits Southeast).'
+      ai_context:
+        examples:
+        - 'Midwest: Midwest region (e.g. IL, OH, MI, IN, WI, MO, MN)'
+        - 'Northeast: Northeast region (e.g. NY, PA, NJ, MA, MD)'
+        - 'South: South region (e.g. TX, TN, AL, LA)'
+        - 'Southeast: Southeast region (e.g. FL, NC, GA, VA, SC)'
+        - 'West: West region (e.g. CA, WA, AZ, CO)'
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "VARCHAR(16777216)", "logical_type": "category", "semantic_role": "attribute",
+          "nullable": false, "hierarchy": {"name": "Dealer Geography", "level": "Region"}, "classification":
+          {"pii": "none", "sensitivity": "internal"}, "glossary_terms": ["Dealer Region"], "quality_checks":
+          ["not_null", "accepted_values"]}'
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"label": "Geography", "role": "dimension", "scd_type": 1, "grain": "one row per geography
+        (zip code area)", "refresh_cadence": "static synthetic demo data", "lineage": {"source_file":
+        "Snowflake SE_DEMO_LIBRARY.AUTO_FSA.DIM_GEOGRAPHY (no CSV in this bundle); SML dataset datasets/DIM_GEOGRAPHY.yml
+        in the auto_fsa repo", "generator": "not in this bundle (the demo data generator was not shared
+        with the SML repo)", "method": "Synthetic demo data for a fictional automotive OEM, loaded before
+        the SML model was built. Columns and types come from the SML dataset; values quoted here come
+        from the deployed AtScale model on demo2 (2026-11-26). Description written after the fact (2026-11-26
+        backfill): the SML carries no descriptions, so it was written from the SML definition, the SE''s
+        talk track and NLQ docs, and answers from the deployed AtScale model on demo2."}, "tags": ["geography"]}'
+  - name: DIM_DEALER
+    source: SE_DEMO_LIBRARY.AUTO_FSA.DIM_DEALER
+    unique_keys:
+    - - DEALER_ID
+    description: 'Franchised dealers that perform FSA repairs and hold parts inventory, keyed by DEALER_ID.
+      Both the FSA vehicle fact and the inventory snapshot fact join to it, which is what lets execution
+      backlog and parts supply be compared by region, state and dealer. Each dealer points to one DIM_GEOGRAPHY
+      row. Grain: one row per dealer.'
+    ai_context:
+      instructions: 'Answers which dealers carry the outstanding work and the inventory risk. No declared
+        primary key (the SML records none); the key named in natural_key has not been verified unique.
+        Row count unknown: no data or profile was available to this backfill. The talk track says 1,500+
+        dealers; not checked. Dealer Name and the dealer attributes are defined in the SML but were not
+        visible through the demo2 model on 2026-11-26.'
+      synonyms:
+      - dealership
+      - retailer
+      - service location
+      examples:
+      - Which 10 dealers have the most outstanding completions across all active campaigns?
+    fields:
+    - name: DEALER_ID
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: DEALER_ID
+      dimension:
+        is_time: false
+      label: Dealer ID
+      description: Surrogate key of the dealer; FACT_FSA_VEHICLE.DEALER_ID, FACT_PART_INVENTORY_SNAPSHOT.DEALER_ID
+        and DIM_VEHICLE.ORIGINATING_DEALER_ID join to it. The model keys the Dealer Name level on it.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "identifier", "semantic_role": "key", "nullable":
+          false, "hierarchy": {"name": "Dealer Geography", "level": "Dealer"}, "classification": {"pii":
+          "none", "sensitivity": "internal"}, "quality_checks": ["not_null", "unique"]}'
+    - name: DEALER_CODE
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: DEALER_CODE
+      dimension:
+        is_time: false
+      label: Dealer Code
+      description: Business code of the dealer as used in OEM systems, exposed as a Dealer Name attribute
+        in the model; use it to disambiguate dealers that share a name.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "VARCHAR(16777216)", "logical_type": "identifier", "semantic_role": "attribute",
+          "nullable": true, "classification": {"pii": "none", "sensitivity": "internal"}}'
+    - name: DEALER_NAME
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: DEALER_NAME
+      dimension:
+        is_time: false
+      label: Dealer Name
+      description: Display name of the dealer, the bottom level of the Dealer Geography hierarchy (keyed
+        on DEALER_ID, so two dealers with the same name stay separate).
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "VARCHAR(16777216)", "logical_type": "name", "semantic_role": "attribute",
+          "nullable": true, "hierarchy": {"name": "Dealer Geography", "level": "Dealer"}, "classification":
+          {"pii": "none", "sensitivity": "internal"}}'
+    - name: GEOGRAPHY_ID
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: GEOGRAPHY_ID
+      dimension:
+        is_time: false
+      label: Geography ID
+      description: Geography of the dealer location; joins to DIM_GEOGRAPHY.GEOGRAPHY_ID for zip, county,
+        state and region (a snowflake join in the Dealer dimension).
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "foreign_key", "semantic_role": "foreign_key",
+          "nullable": true, "references": {"table": "DIM_GEOGRAPHY", "column": "GEOGRAPHY_ID"}, "classification":
+          {"pii": "none", "sensitivity": "internal"}, "quality_checks": ["relationships"]}'
+    - name: DEALER_TIER
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: DEALER_TIER
+      dimension:
+        is_time: false
+      label: Dealer Tier
+      description: Dealer tier or size class assigned by the OEM, exposed as a Dealer Name attribute.
+        Stored values are not documented; check before filtering.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "VARCHAR(16777216)", "logical_type": "text", "semantic_role": "attribute",
+          "nullable": true, "classification": {"pii": "none", "sensitivity": "internal"}}'
+    - name: SERVICE_CAPACITY_SCORE
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: SERVICE_CAPACITY_SCORE
+      dimension:
+        is_time: false
+      label: Service Capacity Score
+      description: Score of the dealer's service-bay throughput capacity (higher means more capacity),
+        exposed as a Dealer Name attribute; useful to separate throughput-limited dealers from parts-limited
+        ones. Scale not documented.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "integer", "semantic_role": "attribute",
+          "nullable": true, "classification": {"pii": "none", "sensitivity": "internal"}, "glossary_terms":
+          ["Dealer Throughput"]}'
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"label": "Dealer", "role": "dimension", "scd_type": 1, "grain": "one row per dealer", "refresh_cadence":
+        "static synthetic demo data", "lineage": {"source_file": "Snowflake SE_DEMO_LIBRARY.AUTO_FSA.DIM_DEALER
+        (no CSV in this bundle); SML dataset datasets/DIM_DEALER.yml in the auto_fsa repo", "generator":
+        "not in this bundle (the demo data generator was not shared with the SML repo)", "method": "Synthetic
+        demo data for a fictional automotive OEM, loaded before the SML model was built. Columns and types
+        come from the SML dataset; values quoted here come from the deployed AtScale model on demo2 (2026-11-26).
+        Description written after the fact (2026-11-26 backfill): the SML carries no descriptions, so
+        it was written from the SML definition, the SE''s talk track and NLQ docs, and answers from the
+        deployed AtScale model on demo2."}, "tags": ["dealer"]}'
+  - name: DIM_FSA_TYPE
+    source: SE_DEMO_LIBRARY.AUTO_FSA.DIM_FSA_TYPE
+    unique_keys:
+    - - FSA_TYPE_ID
+    description: 'The kinds of Field Service Action: Safety Recall, Customer Satisfaction Program and
+      Technical Service Bulletin, with urgency and whether the repair is mandatory. It is snowflaked under
+      the FSA Campaign dimension and is the top level of the FSA Campaign hierarchy. Grain: one row per
+      FSA type.'
+    ai_context:
+      instructions: Separates safety recalls from goodwill programs and service bulletins, which have
+        different urgency and completion expectations. No declared primary key (the SML records none);
+        the key named in natural_key has not been verified unique. row_count 3 is the number of type names
+        the model returns; extra unused rows are possible.
+      synonyms:
+      - campaign type
+      - action type
+      examples:
+      - How does completion rate compare between safety recalls and customer satisfaction programs?
+    fields:
+    - name: FSA_TYPE_ID
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: FSA_TYPE_ID
+      dimension:
+        is_time: false
+      label: FSA Type ID
+      description: Surrogate key of the FSA type; DIM_FSA_CAMPAIGN.FSA_TYPE_ID joins to it. The model
+        keys the FSA Type level on it.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "identifier", "semantic_role": "key", "nullable":
+          false, "hierarchy": {"name": "FSA Campaign", "level": "FSA Type"}, "classification": {"pii":
+          "none", "sensitivity": "internal"}, "quality_checks": ["not_null", "unique"]}'
+    - name: FSA_TYPE_NAME
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: FSA_TYPE_NAME
+      dimension:
+        is_time: false
+      label: FSA Type
+      description: 'Name of the FSA type, the top level of the FSA Campaign hierarchy. Campaign codes
+        carry a matching letter: S = Safety Recall, R = Customer Satisfaction Program, T = Technical Service
+        Bulletin.'
+      ai_context:
+        examples:
+        - 'Safety Recall: Safety defect remedy; 6 campaigns (codes ..S-..)'
+        - 'Customer Satisfaction Program: Goodwill / quality program; 3 campaigns (codes ..R-..)'
+        - 'Technical Service Bulletin: Service bulletin repair; 1 campaign (24T-007)'
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "VARCHAR(16777216)", "logical_type": "category", "semantic_role": "attribute",
+          "nullable": false, "hierarchy": {"name": "FSA Campaign", "level": "FSA Type"}, "classification":
+          {"pii": "none", "sensitivity": "internal"}, "glossary_terms": ["FSA Type", "Safety Recall"],
+          "quality_checks": ["not_null", "accepted_values"]}'
+    - name: URGENCY_LEVEL
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: URGENCY_LEVEL
+      dimension:
+        is_time: false
+      label: Urgency Level
+      description: Urgency assigned to the FSA type, exposed as an FSA Type attribute. Stored values are
+        not documented; check before filtering.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "VARCHAR(16777216)", "logical_type": "text", "semantic_role": "attribute",
+          "nullable": true, "classification": {"pii": "none", "sensitivity": "internal"}}'
+    - name: MANDATORY
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: MANDATORY
+      dimension:
+        is_time: false
+      label: Mandatory
+      description: TRUE when repairs under this FSA type are mandatory for the owner/dealer (typically
+        safety recalls); exposed as an FSA Type attribute.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "BOOLEAN", "logical_type": "boolean", "semantic_role": "flag", "nullable":
+          true, "classification": {"pii": "none", "sensitivity": "internal"}}'
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"label": "FSA Type", "role": "dimension", "scd_type": 0, "grain": "one row per FSA type",
+        "row_count": 3, "refresh_cadence": "static synthetic demo data", "lineage": {"source_file": "Snowflake
+        SE_DEMO_LIBRARY.AUTO_FSA.DIM_FSA_TYPE (no CSV in this bundle); SML dataset datasets/DIM_FSA_TYPE.yml
+        in the auto_fsa repo", "generator": "not in this bundle (the demo data generator was not shared
+        with the SML repo)", "method": "Synthetic demo data for a fictional automotive OEM, loaded before
+        the SML model was built. Columns and types come from the SML dataset; values quoted here come
+        from the deployed AtScale model on demo2 (2026-11-26). Description written after the fact (2026-11-26
+        backfill): the SML carries no descriptions, so it was written from the SML definition, the SE''s
+        talk track and NLQ docs, and answers from the deployed AtScale model on demo2."}, "tags": ["campaign"]}'
+  - name: DIM_FSA_CAMPAIGN
+    source: SE_DEMO_LIBRARY.AUTO_FSA.DIM_FSA_CAMPAIGN
+    unique_keys:
+    - - FSA_CAMPAIGN_ID
+    description: 'One row per Field Service Action campaign (a recall, satisfaction program or service
+      bulletin), keyed by FSA_CAMPAIGN_ID, with its code, name, defect and remedy text, launch and target
+      completion dates, status and safety flags. Ten campaigns have VIN assignments, launched from 2022-12-15
+      to 2025-02-12. Both the FSA vehicle fact and the parts requirement fact join to it. Grain: one row
+      per FSA campaign.'
+    ai_context:
+      instructions: 'The unit FSA teams manage and report on: volume, completion progress and parts demand
+        per campaign. No declared primary key (the SML records none); the key named in natural_key has
+        not been verified unique. Row count unknown: no data or profile was available to this backfill.
+        Campaign Name, Status, Safety Critical, NHTSA Filed and the date attributes are defined in the
+        SML but were not visible through the demo2 model on 2026-11-26.'
+      synonyms:
+      - campaign
+      - recall
+      - FSA
+      - field action
+      examples:
+      - How many vehicles are affected by 24T-007 and where are they?
+      - What's our completion rate by campaign?
+    fields:
+    - name: FSA_CAMPAIGN_ID
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: FSA_CAMPAIGN_ID
+      dimension:
+        is_time: false
+      label: FSA Campaign ID
+      description: Surrogate key of the campaign; FACT_FSA_VEHICLE.FSA_CAMPAIGN_ID and FACT_FSA_PART_REQUIREMENT.FSA_CAMPAIGN_ID
+        join to it. The model keys the Campaign Code level on it.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "identifier", "semantic_role": "key", "nullable":
+          false, "hierarchy": {"name": "FSA Campaign", "level": "Campaign"}, "classification": {"pii":
+          "none", "sensitivity": "internal"}, "quality_checks": ["not_null", "unique"]}'
+    - name: CAMPAIGN_CODE
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: CAMPAIGN_CODE
+      dimension:
+        is_time: false
+      label: Campaign Code
+      description: 'Business code of the campaign in the form YY + type letter + ''-'' + sequence, e.g.
+        ''24S-008'' (S = Safety Recall, R = Customer Satisfaction Program, T = Technical Service Bulletin);
+        the bottom level of the FSA Campaign hierarchy. The YY is the code year, not always the launch
+        year (24S-004 launched 2023-11-30, 25S-009 2024-12-04). There is no ''FSA-24-007'' style code:
+        a question about ''FSA-24-007'' means 24T-007.'
+      ai_context:
+        examples:
+        - 23S-001
+        - 23S-002
+        - 23R-003
+        - 24S-004
+        - 24S-005
+        - 24R-006
+        - 24T-007
+        - 24S-008
+        - 25S-009
+        - 25R-010
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "VARCHAR(16777216)", "logical_type": "identifier", "semantic_role": "attribute",
+          "nullable": false, "hierarchy": {"name": "FSA Campaign", "level": "Campaign"}, "classification":
+          {"pii": "none", "sensitivity": "internal"}, "glossary_terms": ["Campaign Code"], "quality_checks":
+          ["not_null", "unique"], "values_complete": false}'
+    - name: CAMPAIGN_NAME
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: CAMPAIGN_NAME
+      dimension:
+        is_time: false
+      label: Campaign Name
+      description: Descriptive name of the campaign, exposed as a Campaign Code attribute in the model.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "VARCHAR(16777216)", "logical_type": "name", "semantic_role": "attribute",
+          "nullable": true, "classification": {"pii": "none", "sensitivity": "internal"}}'
+    - name: FSA_TYPE_ID
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: FSA_TYPE_ID
+      dimension:
+        is_time: false
+      label: FSA Type ID
+      description: Type of the campaign; joins to DIM_FSA_TYPE.FSA_TYPE_ID (Safety Recall, Customer Satisfaction
+        Program or Technical Service Bulletin).
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "foreign_key", "semantic_role": "foreign_key",
+          "nullable": true, "references": {"table": "DIM_FSA_TYPE", "column": "FSA_TYPE_ID"}, "classification":
+          {"pii": "none", "sensitivity": "internal"}, "quality_checks": ["relationships"]}'
+    - name: DEFECT_DESCRIPTION
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: DEFECT_DESCRIPTION
+      dimension:
+        is_time: false
+      label: Defect Description
+      description: Free-text description of the defect the campaign addresses. Not exposed in the semantic
+        model.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "VARCHAR(16777216)", "logical_type": "text", "semantic_role": "attribute",
+          "nullable": true, "classification": {"pii": "none", "sensitivity": "internal"}}'
+    - name: REMEDY_DESCRIPTION
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: REMEDY_DESCRIPTION
+      dimension:
+        is_time: false
+      label: Remedy Description
+      description: Free-text description of the repair or remedy dealers perform. Not exposed in the semantic
+        model.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "VARCHAR(16777216)", "logical_type": "text", "semantic_role": "attribute",
+          "nullable": true, "classification": {"pii": "none", "sensitivity": "internal"}}'
+    - name: LAUNCHED_DATE
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: LAUNCHED_DATE
+      dimension:
+        is_time: true
+      label: Campaign Launched Date
+      description: Date the campaign launched (e.g. 2024-06-17 for 24T-007). The fact's LAUNCHED_DATE_ID
+        carries the same date per row and is what the Launched Date role uses; this column is a Campaign
+        Code attribute in the model.
+      ai_context:
+        examples:
+        - '2022-12-15'
+        - '2024-06-17'
+        - '2025-02-12'
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "TIMESTAMP_NTZ(9)", "logical_type": "date", "semantic_role": "time", "nullable":
+          true, "classification": {"pii": "none", "sensitivity": "internal"}, "values_complete": false}'
+    - name: TARGET_COMPLETION_DATE
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: TARGET_COMPLETION_DATE
+      dimension:
+        is_time: true
+      label: Target Completion Date
+      description: Date by which the OEM aims to complete the campaign; exposed as a Campaign Code attribute.
+        Compare with completion dates to judge whether a campaign is behind plan.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "TIMESTAMP_NTZ(9)", "logical_type": "date", "semantic_role": "time", "nullable":
+          true, "classification": {"pii": "none", "sensitivity": "internal"}}'
+    - name: STATUS
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: STATUS
+      dimension:
+        is_time: false
+      label: Campaign Status
+      description: Lifecycle status of the campaign. The NLQ docs filter 'active' campaigns with STATUS
+        = 'Active'; the full value list was not available to this backfill (the column is not visible
+        through demo2), so check the stored values before filtering.
+      ai_context:
+        examples:
+        - Active
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "VARCHAR(16777216)", "logical_type": "category", "semantic_role": "attribute",
+          "nullable": true, "classification": {"pii": "none", "sensitivity": "internal"}, "glossary_terms":
+          ["Active Campaign"], "values_complete": false}'
+    - name: NHTSA_FILED
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: NHTSA_FILED
+      dimension:
+        is_time: false
+      label: NHTSA Filed
+      description: TRUE when the campaign was filed with the US federal vehicle-safety regulator (NHTSA),
+        as safety recalls are; exposed as a Campaign Code attribute.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "BOOLEAN", "logical_type": "boolean", "semantic_role": "flag", "nullable":
+          true, "classification": {"pii": "none", "sensitivity": "internal"}, "glossary_terms": ["Safety
+          Recall"]}'
+    - name: SAFETY_CRITICAL
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: SAFETY_CRITICAL
+      dimension:
+        is_time: false
+      label: Safety Critical
+      description: TRUE for campaigns that fix a safety-critical defect; 'safety-critical campaigns' in
+        a question means SAFETY_CRITICAL = TRUE. Not visible through demo2, so this backfill used FSA
+        Type = 'Safety Recall' as the proxy; whether the two sets match is unverified.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "BOOLEAN", "logical_type": "boolean", "semantic_role": "flag", "nullable":
+          true, "classification": {"pii": "none", "sensitivity": "internal"}, "glossary_terms": ["Safety
+          Critical"]}'
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"label": "FSA Campaign", "role": "dimension", "scd_type": 1, "grain": "one row per FSA campaign",
+        "refresh_cadence": "static synthetic demo data", "lineage": {"source_file": "Snowflake SE_DEMO_LIBRARY.AUTO_FSA.DIM_FSA_CAMPAIGN
+        (no CSV in this bundle); SML dataset datasets/DIM_FSA_CAMPAIGN.yml in the auto_fsa repo", "generator":
+        "not in this bundle (the demo data generator was not shared with the SML repo)", "method": "Synthetic
+        demo data for a fictional automotive OEM, loaded before the SML model was built. Columns and types
+        come from the SML dataset; values quoted here come from the deployed AtScale model on demo2 (2026-11-26).
+        Description written after the fact (2026-11-26 backfill): the SML carries no descriptions, so
+        it was written from the SML definition, the SE''s talk track and NLQ docs, and answers from the
+        deployed AtScale model on demo2."}, "tags": ["campaign"]}'
+  - name: DIM_SUPPLIER
+    source: SE_DEMO_LIBRARY.AUTO_FSA.DIM_SUPPLIER
+    unique_keys:
+    - - SUPPLIER_ID
+    description: 'Parts suppliers with country, tier, capacity score, on-time delivery rate and contract
+      start, keyed by SUPPLIER_ID. No fact joins to it directly: it is reached through DIM_PART.SUPPLIER_ID
+      (an embedded Part > Supplier relationship in the model), so supplier questions roll up parts requirement
+      and inventory facts through the part. Grain: one row per supplier.'
+    ai_context:
+      instructions: 'Shows which suppliers the active FSAs depend on and where supply risk is concentrated.
+        No declared primary key (the SML records none); the key named in natural_key has not been verified
+        unique. Row count unknown: no data or profile was available to this backfill. Supplier Tier, Capacity
+        Score and On Time Delivery Rate are defined in the SML but were not visible through the demo2
+        model on 2026-11-26.'
+      synonyms:
+      - vendor
+      - tier-1 supplier
+      - parts supplier
+      examples:
+      - Which tier-1 suppliers are bottlenecks for our active FSAs?
+      - Compare on-time delivery rates across our top suppliers.
+    fields:
+    - name: SUPPLIER_ID
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: SUPPLIER_ID
+      dimension:
+        is_time: false
+      label: Supplier ID
+      description: Surrogate key of the supplier; DIM_PART.SUPPLIER_ID joins to it. The model keys the
+        Supplier Name level on it.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "identifier", "semantic_role": "key", "nullable":
+          false, "hierarchy": {"name": "Supplier", "level": "Supplier"}, "classification": {"pii": "none",
+          "sensitivity": "internal"}, "quality_checks": ["not_null", "unique"]}'
+    - name: SUPPLIER_NAME
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: SUPPLIER_NAME
+      dimension:
+        is_time: false
+      label: Supplier Name
+      description: Name of the (fictional) supplier, the bottom level of the Supplier hierarchy, e.g.
+        Helix Components, Yardline Industries, Talon Industries. Names are similar across suppliers (Helix
+        Components vs Helix Co. vs Helix Corp.); group by SUPPLIER_ID.
+      ai_context:
+        examples:
+        - Helix Components
+        - Yardline Industries
+        - Talon Industries
+        - Whetstone Engineering
+        - Vector Co.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "VARCHAR(16777216)", "logical_type": "name", "semantic_role": "attribute",
+          "nullable": true, "hierarchy": {"name": "Supplier", "level": "Supplier"}, "classification":
+          {"pii": "none", "sensitivity": "internal"}, "values_complete": false}'
+    - name: SUPPLIER_COUNTRY
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: SUPPLIER_COUNTRY
+      dimension:
+        is_time: false
+      label: Supplier Country
+      description: Country the supplier ships from, the top level of the Supplier hierarchy. Values seen
+        through demo2 include USA, Canada, Mexico, Germany, Japan, China and South Korea (a sample, not
+        the full list).
+      ai_context:
+        examples:
+        - USA
+        - Canada
+        - Mexico
+        - Germany
+        - Japan
+        - China
+        - South Korea
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "VARCHAR(16777216)", "logical_type": "category", "semantic_role": "attribute",
+          "nullable": true, "hierarchy": {"name": "Supplier", "level": "Supplier Country"}, "classification":
+          {"pii": "none", "sensitivity": "internal"}, "values_complete": false}'
+    - name: SUPPLIER_TIER
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: SUPPLIER_TIER
+      dimension:
+        is_time: false
+      label: Supplier Tier
+      description: Supply-chain tier of the supplier ('tier-1' supplies the OEM directly); exposed as
+        a Supplier Name attribute. The stored form (e.g. 'Tier 1' or '1') is not documented; check before
+        filtering.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "VARCHAR(16777216)", "logical_type": "text", "semantic_role": "attribute",
+          "nullable": true, "classification": {"pii": "none", "sensitivity": "internal"}, "glossary_terms":
+          ["Supplier Tier"]}'
+    - name: CAPACITY_SCORE
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: CAPACITY_SCORE
+      dimension:
+        is_time: false
+      label: Capacity Score
+      description: Score of the supplier's spare production capacity (higher means more headroom), exposed
+        as a Supplier Name attribute. Scale not documented.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "integer", "semantic_role": "attribute",
+          "nullable": true, "classification": {"pii": "none", "sensitivity": "confidential"}}'
+    - name: ON_TIME_DELIVERY_RATE
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: ON_TIME_DELIVERY_RATE
+      dimension:
+        is_time: false
+      label: On Time Delivery Rate
+      description: Share of the supplier's deliveries that arrive on time, a static attribute (one value
+        per supplier), not an aggregable measure. Rank or filter suppliers by it; never sum it, and average
+        it only with an explicit note that it is unweighted. Scale (0-1 or 0-100) not documented.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "FLOAT", "logical_type": "ratio", "semantic_role": "attribute", "nullable":
+          true, "classification": {"pii": "none", "sensitivity": "confidential"}, "glossary_terms": ["On-Time
+          Delivery Rate"]}'
+    - name: CONTRACT_START_DATE
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: CONTRACT_START_DATE
+      dimension:
+        is_time: true
+      label: Contract Start Date
+      description: Date the current supply contract with the supplier started. Not exposed in the semantic
+        model.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "TIMESTAMP_NTZ(9)", "logical_type": "date", "semantic_role": "attribute",
+          "nullable": true, "classification": {"pii": "none", "sensitivity": "internal"}}'
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"label": "Supplier", "role": "dimension", "scd_type": 1, "grain": "one row per supplier",
+        "refresh_cadence": "static synthetic demo data", "lineage": {"source_file": "Snowflake SE_DEMO_LIBRARY.AUTO_FSA.DIM_SUPPLIER
+        (no CSV in this bundle); SML dataset datasets/DIM_SUPPLIER.yml in the auto_fsa repo", "generator":
+        "not in this bundle (the demo data generator was not shared with the SML repo)", "method": "Synthetic
+        demo data for a fictional automotive OEM, loaded before the SML model was built. Columns and types
+        come from the SML dataset; values quoted here come from the deployed AtScale model on demo2 (2026-11-26).
+        Description written after the fact (2026-11-26 backfill): the SML carries no descriptions, so
+        it was written from the SML definition, the SE''s talk track and NLQ docs, and answers from the
+        deployed AtScale model on demo2."}, "tags": ["supplier"]}'
+  - name: DIM_PART
+    source: SE_DEMO_LIBRARY.AUTO_FSA.DIM_PART
+    unique_keys:
+    - - PART_ID
+    description: 'Service parts used by FSA remedies, keyed by PART_ID, with part number, name, category,
+      unit cost, standard lead time and the single supplier that provides the part. Both the parts requirement
+      fact and the inventory snapshot fact join to it; it is the Part Category > Part Name hierarchy and
+      the path to Supplier. Grain: one row per part.'
+    ai_context:
+      instructions: 'Rolls parts demand and inventory up to category and supplier. No declared primary
+        key (the SML records none); the key named in natural_key has not been verified unique. Row count
+        unknown: no data or profile was available to this backfill. Each part has exactly one SUPPLIER_ID,
+        so every part is single-sourced by construction. Only 11 parts appear in the facts; the table
+        holds more (e.g. Brake Pad Assembly Rear, ABS Control Module).'
+      synonyms:
+      - service part
+      - component
+      - SKU
+      examples:
+      - What's Total Parts Required by part category?
+      - Which parts are single-sourced and tied to safety-critical campaigns?
+    fields:
+    - name: PART_ID
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: PART_ID
+      dimension:
+        is_time: false
+      label: Part ID
+      description: Surrogate key of the part; FACT_FSA_PART_REQUIREMENT.PART_ID and FACT_PART_INVENTORY_SNAPSHOT.PART_ID
+        join to it. The model keys the Part Name level on it.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "identifier", "semantic_role": "key", "nullable":
+          false, "hierarchy": {"name": "Part", "level": "Part"}, "classification": {"pii": "none", "sensitivity":
+          "internal"}, "quality_checks": ["not_null", "unique"]}'
+    - name: PART_NUMBER
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: PART_NUMBER
+      dimension:
+        is_time: false
+      label: Part Number
+      description: OEM part number, exposed as a Part Name attribute; use it to identify a part unambiguously.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "VARCHAR(16777216)", "logical_type": "identifier", "semantic_role": "attribute",
+          "nullable": true, "classification": {"pii": "none", "sensitivity": "internal"}}'
+    - name: PART_NAME
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: PART_NAME
+      dimension:
+        is_time: false
+      label: Part Name
+      description: Descriptive part name, the bottom level of the Part hierarchy (keyed on PART_ID), e.g.
+        Strut Assembly Front, Fuel Pump Assembly, Airbag Inflator Driver.
+      ai_context:
+        examples:
+        - Strut Assembly Front
+        - Door Latch
+        - Fuel Pump Assembly
+        - Airbag Inflator Driver
+        - Catalytic Converter
+        - AC Compressor
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "VARCHAR(16777216)", "logical_type": "name", "semantic_role": "attribute",
+          "nullable": true, "hierarchy": {"name": "Part", "level": "Part"}, "classification": {"pii":
+          "none", "sensitivity": "internal"}, "values_complete": false}'
+    - name: PART_CATEGORY
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: PART_CATEGORY
+      dimension:
+        is_time: false
+      label: Part Category
+      description: Functional category of the part, the top level of the Part hierarchy. Values come from
+        demo2 (categories with facts plus sampled dimension values), not a complete list.
+      ai_context:
+        examples:
+        - Airbag/Restraint
+        - Body
+        - Brake System
+        - Engine
+        - Exhaust
+        - Fuel System
+        - HVAC
+        - Suspension
+        - Electrical/Electronic
+        - Lighting
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "VARCHAR(16777216)", "logical_type": "category", "semantic_role": "attribute",
+          "nullable": true, "hierarchy": {"name": "Part", "level": "Part Category"}, "classification":
+          {"pii": "none", "sensitivity": "internal"}, "values_complete": false}'
+    - name: SUPPLIER_ID
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: SUPPLIER_ID
+      dimension:
+        is_time: false
+      label: Supplier ID
+      description: The one supplier of the part; joins to DIM_SUPPLIER.SUPPLIER_ID. The model exposes
+        this as an embedded Part Name -> Supplier Name relationship, so supplier questions roll part-level
+        facts up through it.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "foreign_key", "semantic_role": "foreign_key",
+          "nullable": true, "references": {"table": "DIM_SUPPLIER", "column": "SUPPLIER_ID"}, "classification":
+          {"pii": "none", "sensitivity": "internal"}, "glossary_terms": ["Single-Sourced Part"], "quality_checks":
+          ["relationships"]}'
+    - name: UNIT_COST
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: UNIT_COST
+      dimension:
+        is_time: false
+      label: Unit Cost
+      description: Cost of one unit of the part to the OEM, a part attribute (not a measure). Multiply
+        by TOTAL_QTY_REQUIRED to estimate FSA parts spend; never sum UNIT_COST itself.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "FLOAT", "logical_type": "currency", "semantic_role": "attribute", "unit":
+          "USD", "format": "$#,##0.00", "nullable": true, "classification": {"pii": "none", "sensitivity":
+          "confidential"}, "glossary_terms": ["FSA Parts Spend"]}'
+    - name: STANDARD_LEAD_TIME_DAYS
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: STANDARD_LEAD_TIME_DAYS
+      dimension:
+        is_time: false
+      label: Standard Lead Time Days
+      description: Normal supplier lead time for the part in days, a part attribute; compare with the
+        campaign-specific ESTIMATED_LEAD_TIME_DAYS on the requirement fact.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "duration", "semantic_role": "attribute",
+          "unit": "days", "nullable": true, "classification": {"pii": "none", "sensitivity": "internal"},
+          "glossary_terms": ["Lead Time"]}'
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"label": "Part", "role": "dimension", "scd_type": 1, "grain": "one row per part", "refresh_cadence":
+        "static synthetic demo data", "lineage": {"source_file": "Snowflake SE_DEMO_LIBRARY.AUTO_FSA.DIM_PART
+        (no CSV in this bundle); SML dataset datasets/DIM_PART.yml in the auto_fsa repo", "generator":
+        "not in this bundle (the demo data generator was not shared with the SML repo)", "method": "Synthetic
+        demo data for a fictional automotive OEM, loaded before the SML model was built. Columns and types
+        come from the SML dataset; values quoted here come from the deployed AtScale model on demo2 (2026-11-26).
+        Description written after the fact (2026-11-26 backfill): the SML carries no descriptions, so
+        it was written from the SML definition, the SE''s talk track and NLQ docs, and answers from the
+        deployed AtScale model on demo2."}, "tags": ["part"]}'
+  - name: DIM_VEHICLE_MODEL
+    source: SE_DEMO_LIBRARY.AUTO_FSA.DIM_VEHICLE_MODEL
+    unique_keys:
+    - - MODEL_ID
+    description: 'Vehicle models (nameplates) with class, segment and launch year, keyed by MODEL_ID.
+      It is snowflaked under the Vehicle dimension (DIM_VEHICLE.MODEL_ID) and supplies the Vehicle Class
+      > Model Name levels. Eight fictional models have FSA work: Aurora and Bolt (Sedan), Comet, Helios
+      and Nova (SUV), Atlas (Crossover), Orion and Pioneer (Truck). Grain: one row per vehicle model (nameplate).'
+    ai_context:
+      instructions: 'Shows which model lines drive recall activity. No declared primary key (the SML records
+        none); the key named in natural_key has not been verified unique. Row count unknown: no data or
+        profile was available to this backfill.'
+      synonyms:
+      - model line
+      - nameplate
+      - vehicle line
+      examples:
+      - Which model lines are driving the most recall activity?
+    fields:
+    - name: MODEL_ID
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: MODEL_ID
+      dimension:
+        is_time: false
+      label: Model ID
+      description: Surrogate key of the vehicle model; DIM_VEHICLE.MODEL_ID joins to it. The model keys
+        the Model Name level on it.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "identifier", "semantic_role": "key", "nullable":
+          false, "hierarchy": {"name": "Vehicle", "level": "Model"}, "classification": {"pii": "none",
+          "sensitivity": "internal"}, "quality_checks": ["not_null", "unique"]}'
+    - name: MODEL_NAME
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: MODEL_NAME
+      dimension:
+        is_time: false
+      label: Model Name
+      description: Fictional nameplate of the model, the Model level of the Vehicle hierarchy.
+      ai_context:
+        examples:
+        - Aurora
+        - Bolt
+        - Comet
+        - Helios
+        - Nova
+        - Atlas
+        - Orion
+        - Pioneer
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "VARCHAR(16777216)", "logical_type": "name", "semantic_role": "attribute",
+          "nullable": true, "hierarchy": {"name": "Vehicle", "level": "Model"}, "classification": {"pii":
+          "none", "sensitivity": "internal"}, "glossary_terms": ["Model Line"], "values_complete": false}'
+    - name: VEHICLE_CLASS
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: VEHICLE_CLASS
+      dimension:
+        is_time: false
+      label: Vehicle Class
+      description: Body class of the model, the top level of the Vehicle hierarchy.
+      ai_context:
+        examples:
+        - 'Sedan: Passenger sedan (Aurora, Bolt)'
+        - 'SUV: Sport utility vehicle (Comet, Helios, Nova)'
+        - 'Crossover: Crossover (Atlas)'
+        - 'Truck: Pickup truck (Orion, Pioneer)'
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "VARCHAR(16777216)", "logical_type": "category", "semantic_role": "attribute",
+          "nullable": false, "hierarchy": {"name": "Vehicle", "level": "Vehicle Class"}, "classification":
+          {"pii": "none", "sensitivity": "internal"}, "glossary_terms": ["Model Line"], "quality_checks":
+          ["not_null", "accepted_values"]}'
+    - name: SEGMENT
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: SEGMENT
+      dimension:
+        is_time: false
+      label: Segment
+      description: Market segment of the model (e.g. size or price band), exposed as a Model Name attribute.
+        Stored values are not documented.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "VARCHAR(16777216)", "logical_type": "text", "semantic_role": "attribute",
+          "nullable": true, "classification": {"pii": "none", "sensitivity": "internal"}}'
+    - name: LAUNCH_YEAR
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: LAUNCH_YEAR
+      dimension:
+        is_time: false
+      label: Model Launch Year
+      description: Year the model (nameplate) was first launched, exposed as a Model Name attribute. Not
+        the FSA campaign launch year.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "integer", "semantic_role": "attribute",
+          "nullable": true, "classification": {"pii": "none", "sensitivity": "internal"}}'
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"label": "Vehicle Model", "role": "dimension", "scd_type": 1, "grain": "one row per vehicle
+        model (nameplate)", "refresh_cadence": "static synthetic demo data", "lineage": {"source_file":
+        "Snowflake SE_DEMO_LIBRARY.AUTO_FSA.DIM_VEHICLE_MODEL (no CSV in this bundle); SML dataset datasets/DIM_VEHICLE_MODEL.yml
+        in the auto_fsa repo", "generator": "not in this bundle (the demo data generator was not shared
+        with the SML repo)", "method": "Synthetic demo data for a fictional automotive OEM, loaded before
+        the SML model was built. Columns and types come from the SML dataset; values quoted here come
+        from the deployed AtScale model on demo2 (2026-11-26). Description written after the fact (2026-11-26
+        backfill): the SML carries no descriptions, so it was written from the SML definition, the SE''s
+        talk track and NLQ docs, and answers from the deployed AtScale model on demo2."}, "tags": ["vehicle"]}'
+  - name: DIM_VEHICLE
+    source: SE_DEMO_LIBRARY.AUTO_FSA.DIM_VEHICLE
+    unique_keys:
+    - - VEHICLE_ID
+    description: 'Individual vehicles, keyed by VEHICLE_ID, with VIN, model, model year, production date,
+      plant, powertrain, trim, color and originating dealer. FACT_FSA_VEHICLE.VEHICLE_ID joins to it;
+      it points to DIM_VEHICLE_MODEL for class and model and is the Model Year > VIN levels of the Vehicle
+      hierarchy. Over 410,950 distinct vehicles have at least one FSA assignment. Grain: one row per vehicle
+      (VIN).'
+    ai_context:
+      instructions: 'Identifies affected vehicles and lets recall volume roll up by model line, model
+        year and build attributes. No declared primary key (the SML records none); the key named in natural_key
+        has not been verified unique. Row count unknown: no data or profile was available to this backfill.
+        ORIGINATING_DEALER_ID is not used by the semantic model.'
+      synonyms:
+      - VIN
+      - car
+      - unit
+      examples:
+      - Which model years of the Bolt are affected by safety recalls?
+    fields:
+    - name: VEHICLE_ID
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: VEHICLE_ID
+      dimension:
+        is_time: false
+      label: Vehicle ID
+      description: Surrogate key of the vehicle; FACT_FSA_VEHICLE.VEHICLE_ID joins to it. Affected VIN
+        Count is COUNT(DISTINCT) of this key on the fact. The model keys the VIN level on it.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "identifier", "semantic_role": "key", "nullable":
+          false, "hierarchy": {"name": "Vehicle", "level": "VIN"}, "classification": {"pii": "none", "sensitivity":
+          "internal"}, "quality_checks": ["not_null", "unique"]}'
+    - name: VIN
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: VIN
+      dimension:
+        is_time: false
+      label: VIN
+      description: 17-character Vehicle Identification Number (synthetic), the bottom level of the Vehicle
+        hierarchy. Treated as indirect personal data because a real VIN links to a registered owner.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "VARCHAR(16777216)", "logical_type": "identifier", "semantic_role": "attribute",
+          "nullable": true, "hierarchy": {"name": "Vehicle", "level": "VIN"}, "classification": {"pii":
+          "indirect", "sensitivity": "confidential"}, "glossary_terms": ["Affected VIN"]}'
+    - name: MODEL_ID
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: MODEL_ID
+      dimension:
+        is_time: false
+      label: Model ID
+      description: Model (nameplate) of the vehicle; joins to DIM_VEHICLE_MODEL.MODEL_ID (a snowflake
+        join in the Vehicle dimension).
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "foreign_key", "semantic_role": "foreign_key",
+          "nullable": true, "references": {"table": "DIM_VEHICLE_MODEL", "column": "MODEL_ID"}, "classification":
+          {"pii": "none", "sensitivity": "internal"}, "quality_checks": ["relationships"]}'
+    - name: MODEL_YEAR
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: MODEL_YEAR
+      dimension:
+        is_time: false
+      label: Model Year
+      description: Model year of the vehicle, the Model Year level of the Vehicle hierarchy (keyed on
+        MODEL_ID + MODEL_YEAR, so it is always within a model).
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "integer", "semantic_role": "attribute",
+          "nullable": true, "hierarchy": {"name": "Vehicle", "level": "Model Year"}, "classification":
+          {"pii": "none", "sensitivity": "internal"}}'
+    - name: PRODUCTION_DATE
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: PRODUCTION_DATE
+      dimension:
+        is_time: true
+      label: Production Date
+      description: Date the vehicle was built. Not exposed in the semantic model.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "TIMESTAMP_NTZ(9)", "logical_type": "date", "semantic_role": "attribute",
+          "nullable": true, "classification": {"pii": "none", "sensitivity": "internal"}}'
+    - name: ASSEMBLY_PLANT
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: ASSEMBLY_PLANT
+      dimension:
+        is_time: false
+      label: Assembly Plant
+      description: Plant that assembled the vehicle, exposed as a VIN attribute; useful to trace a defect
+        to a plant. Stored values are not documented.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "VARCHAR(16777216)", "logical_type": "text", "semantic_role": "attribute",
+          "nullable": true, "classification": {"pii": "none", "sensitivity": "internal"}}'
+    - name: ENGINE_TYPE
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: ENGINE_TYPE
+      dimension:
+        is_time: false
+      label: Engine Type
+      description: Engine or powertrain type of the vehicle, exposed as a VIN attribute. Stored values
+        are not documented.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "VARCHAR(16777216)", "logical_type": "text", "semantic_role": "attribute",
+          "nullable": true, "classification": {"pii": "none", "sensitivity": "internal"}}'
+    - name: TRANSMISSION_TYPE
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: TRANSMISSION_TYPE
+      dimension:
+        is_time: false
+      label: Transmission Type
+      description: Transmission type of the vehicle, exposed as a VIN attribute. Stored values are not
+        documented.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "VARCHAR(16777216)", "logical_type": "text", "semantic_role": "attribute",
+          "nullable": true, "classification": {"pii": "none", "sensitivity": "internal"}}'
+    - name: TRIM_LEVEL
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: TRIM_LEVEL
+      dimension:
+        is_time: false
+      label: Trim Level
+      description: Trim level of the vehicle, exposed as a VIN attribute. Stored values are not documented.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "VARCHAR(16777216)", "logical_type": "text", "semantic_role": "attribute",
+          "nullable": true, "classification": {"pii": "none", "sensitivity": "internal"}}'
+    - name: COLOR
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: COLOR
+      dimension:
+        is_time: false
+      label: Color
+      description: Exterior color of the vehicle, exposed as a VIN attribute.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "VARCHAR(16777216)", "logical_type": "text", "semantic_role": "attribute",
+          "nullable": true, "classification": {"pii": "none", "sensitivity": "internal"}}'
+    - name: ORIGINATING_DEALER_ID
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: ORIGINATING_DEALER_ID
+      dimension:
+        is_time: false
+      label: Originating Dealer ID
+      description: 'Dealer that originally sold the vehicle; joins to DIM_DEALER.DEALER_ID. The semantic
+        model does not use it: FSA work is attributed to FACT_FSA_VEHICLE.DEALER_ID, the dealer assigned
+        to the repair.'
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "foreign_key", "semantic_role": "foreign_key",
+          "nullable": true, "references": {"table": "DIM_DEALER", "column": "DEALER_ID"}, "classification":
+          {"pii": "none", "sensitivity": "internal"}, "quality_checks": ["relationships"]}'
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"label": "Vehicle", "role": "dimension", "scd_type": 1, "grain": "one row per vehicle (VIN)",
+        "refresh_cadence": "static synthetic demo data", "lineage": {"source_file": "Snowflake SE_DEMO_LIBRARY.AUTO_FSA.DIM_VEHICLE
+        (no CSV in this bundle); SML dataset datasets/DIM_VEHICLE.yml in the auto_fsa repo", "generator":
+        "not in this bundle (the demo data generator was not shared with the SML repo)", "method": "Synthetic
+        demo data for a fictional automotive OEM, loaded before the SML model was built. Columns and types
+        come from the SML dataset; values quoted here come from the deployed AtScale model on demo2 (2026-11-26).
+        Description written after the fact (2026-11-26 backfill): the SML carries no descriptions, so
+        it was written from the SML definition, the SE''s talk track and NLQ docs, and answers from the
+        deployed AtScale model on demo2."}, "tags": ["vehicle"]}'
+  - name: FACT_FSA_VEHICLE
+    source: SE_DEMO_LIBRARY.AUTO_FSA.FACT_FSA_VEHICLE
+    unique_keys:
+    - - FSA_VEHICLE_ID
+    description: 'One row per vehicle assigned to an FSA campaign, carrying the assigned dealer, the four
+      milestone dates (launched, notified, scheduled, completed), the current completion status and day
+      counts. demo2 returns 770,559 rows over 10 campaigns and 410,950 distinct vehicles (a vehicle can
+      be in several campaigns, but appears once per campaign). Status is as of 2025-05-14: 334,709 Completed,
+      244,646 Open, 132,414 Scheduled, 58,790 In-Progress. Grain: one row per FSA campaign x vehicle (VIN
+      assignment).'
+    ai_context:
+      instructions: 'The execution record of every FSA: how many vehicles are affected, notified, scheduled
+        and repaired, where and how fast. No declared primary key (the SML records none); the key named
+        in natural_key has not been verified unique. row_count is FSA Vehicle Row Count from demo2 (2026-11-26),
+        not a warehouse count. Completion dates appear to exist only on completed rows (Completion Date
+        slices return roughly the completed population), so Completion Date slices exclude open work.
+        Avg Days to Completion is about 42 days for every region and campaign: the data has no throughput
+        differentiation.'
+      synonyms:
+      - VIN assignments
+      - campaign vehicles
+      - recall population
+      - FSA execution
+      examples:
+      - How many vehicles are affected by 24T-007 and where are they?
+      - Show weekly completion velocity for the last 12 weeks per campaign.
+    fields:
+    - name: FSA_VEHICLE_ID
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: FSA_VEHICLE_ID
+      dimension:
+        is_time: false
+      label: FSA Vehicle ID
+      description: Surrogate key of the VIN assignment row. FSA Vehicle Row Count counts it (770,559 on
+        demo2), which is the number of VIN assignments, not of distinct vehicles.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "identifier", "semantic_role": "key", "nullable":
+          false, "classification": {"pii": "none", "sensitivity": "internal"}, "quality_checks": ["not_null",
+          "unique"]}'
+    - name: FSA_CAMPAIGN_ID
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: FSA_CAMPAIGN_ID
+      dimension:
+        is_time: false
+      label: FSA Campaign ID
+      description: Campaign the vehicle is assigned to; joins to DIM_FSA_CAMPAIGN.FSA_CAMPAIGN_ID (FSA
+        Campaign dimension, Campaign Code level).
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "foreign_key", "semantic_role": "foreign_key",
+          "nullable": false, "references": {"table": "DIM_FSA_CAMPAIGN", "column": "FSA_CAMPAIGN_ID"},
+          "classification": {"pii": "none", "sensitivity": "internal"}, "quality_checks": ["relationships"]}'
+    - name: VEHICLE_ID
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: VEHICLE_ID
+      dimension:
+        is_time: false
+      label: Vehicle ID
+      description: Vehicle affected by the campaign; joins to DIM_VEHICLE.VEHICLE_ID (Vehicle dimension,
+        VIN level). Affected VIN Count = COUNT(DISTINCT VEHICLE_ID).
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "foreign_key", "semantic_role": "foreign_key",
+          "nullable": false, "references": {"table": "DIM_VEHICLE", "column": "VEHICLE_ID"}, "classification":
+          {"pii": "none", "sensitivity": "internal"}, "glossary_terms": ["Affected VIN"], "quality_checks":
+          ["relationships"]}'
+    - name: DEALER_ID
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: DEALER_ID
+      dimension:
+        is_time: false
+      label: Dealer ID
+      description: Dealer assigned to perform the repair; joins to DIM_DEALER.DEALER_ID (Dealer dimension,
+        Dealer Name level), and through it to state and region.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "foreign_key", "semantic_role": "foreign_key",
+          "nullable": true, "references": {"table": "DIM_DEALER", "column": "DEALER_ID"}, "classification":
+          {"pii": "none", "sensitivity": "internal"}, "quality_checks": ["relationships"]}'
+    - name: LAUNCHED_DATE_ID
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: LAUNCHED_DATE_ID
+      dimension:
+        is_time: false
+      label: Launched Date ID
+      description: Campaign launch date for the row (the same for every row of a campaign); joins to DIM_DATE.DATE_ID
+        as the Launched Date role. Use it for 'launched', 'affected' and campaign-age questions.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "foreign_key", "semantic_role": "foreign_key",
+          "nullable": true, "references": {"table": "DIM_DATE", "column": "DATE_ID"}, "classification":
+          {"pii": "none", "sensitivity": "internal"}, "glossary_terms": ["Role-Played Date"], "quality_checks":
+          ["relationships"]}'
+    - name: NOTIFICATION_DATE_ID
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: NOTIFICATION_DATE_ID
+      dimension:
+        is_time: false
+      label: Notification Date ID
+      description: Date the owner was notified of the campaign; joins to DIM_DATE.DATE_ID as the Notification
+        Date role. In demo2 notifications land 3 to 14 days after launch; Notification SLA compares this
+        date with the launch date.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "foreign_key", "semantic_role": "foreign_key",
+          "nullable": true, "references": {"table": "DIM_DATE", "column": "DATE_ID"}, "classification":
+          {"pii": "none", "sensitivity": "internal"}, "glossary_terms": ["Notification SLA", "Role-Played
+          Date"], "quality_checks": ["relationships"]}'
+    - name: SCHEDULED_DATE_ID
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: SCHEDULED_DATE_ID
+      dimension:
+        is_time: false
+      label: Scheduled Date ID
+      description: Date the repair appointment was scheduled; joins to DIM_DATE.DATE_ID as the Scheduled
+        Date role. Whether it is populated for open rows is not documented.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "foreign_key", "semantic_role": "foreign_key",
+          "nullable": true, "references": {"table": "DIM_DATE", "column": "DATE_ID"}, "classification":
+          {"pii": "none", "sensitivity": "internal"}, "glossary_terms": ["Role-Played Date"], "quality_checks":
+          ["relationships"]}'
+    - name: COMPLETION_DATE_ID
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: COMPLETION_DATE_ID
+      dimension:
+        is_time: false
+      label: Completion Date ID
+      description: Date the repair was completed; joins to DIM_DATE.DATE_ID as the Completion Date role.
+        Use it for 'completed' / 'velocity' questions. It appears to be empty (or not a real date) for
+        rows that are not Completed, so any Completion Date slice drops open work; check with nlq_smoke_tests.sql
+        CHECK B.
+      ai_context:
+        instructions: Slicing Completion Rate by Completion Date gives rates near or above 100%; see agent_context.pitfalls.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "foreign_key", "semantic_role": "foreign_key",
+          "nullable": true, "references": {"table": "DIM_DATE", "column": "DATE_ID"}, "classification":
+          {"pii": "none", "sensitivity": "internal"}, "glossary_terms": ["Role-Played Date"], "quality_checks":
+          ["relationships"]}'
+    - name: COMPLETION_STATUS
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: COMPLETION_STATUS
+      dimension:
+        is_time: false
+      label: Completion Status
+      description: Current execution status of the VIN assignment as of 2025-05-14. The four status flags
+        (IS_COMPLETED, IS_OPEN, IS_SCHEDULED, IS_IN_PROGRESS) are built from it; the counts below sum
+        exactly to the 770,559 rows, so the list is complete.
+      ai_context:
+        examples:
+        - 'Completed: Remedy performed (334,709 rows)'
+        - 'Open: Notified or pending, no appointment yet (244,646 rows)'
+        - 'Scheduled: Repair appointment booked, not started (132,414 rows)'
+        - 'In-Progress: Repair under way at the dealer (58,790 rows)'
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "VARCHAR(16777216)", "logical_type": "category", "semantic_role": "attribute",
+          "nullable": false, "classification": {"pii": "none", "sensitivity": "internal"}, "glossary_terms":
+          ["Completion Status", "Outstanding Work"], "quality_checks": ["not_null", "accepted_values"]}'
+    - name: DAYS_SINCE_LAUNCH
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: DAYS_SINCE_LAUNCH
+      label: Days Since Launch
+      description: Days from the campaign launch date to the data's as-of date, 2025-05-14 (e.g. 731 for
+        23R-003, launched 2023-05-14). It is the same on every row of a campaign, whatever the status,
+        so it measures campaign age rather than how long a VIN has been waiting.
+      ai_context:
+        instructions: Aggregate with avg, non-additive.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "duration", "semantic_role": "measure", "unit":
+          "days", "aggregation": "avg", "additivity": "non_additive", "nullable": true, "range": {"min":
+          91, "max": 881}, "classification": {"pii": "none", "sensitivity": "internal"}, "glossary_terms":
+          ["Days Since Launch"]}'
+    - name: DAYS_TO_COMPLETION
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: DAYS_TO_COMPLETION
+      label: Days to Completion
+      description: Days from launch (or notification; the anchor is not documented) to repair completion
+        for the VIN. Average it, never sum it. In demo2 it averages 41.9 to 42.1 days for every campaign
+        and region, so it does not discriminate between them. Presumably empty for rows not yet completed.
+      ai_context:
+        instructions: Aggregate with avg, non-additive.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "duration", "semantic_role": "measure", "unit":
+          "days", "aggregation": "avg", "additivity": "non_additive", "nullable": true, "classification":
+          {"pii": "none", "sensitivity": "internal"}, "glossary_terms": ["Days to Completion"]}'
+    - name: IS_COMPLETED
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: CASE WHEN COMPLETION_STATUS = 'Completed' THEN 1 ELSE 0 END
+      label: Is Completed
+      description: 'SML calculated column: 1 when COMPLETION_STATUS = ''Completed'', else 0. Completed
+        VIN Count sums it.'
+      ai_context:
+        instructions: Aggregate with sum, additive.
+        examples:
+        - '0: status is not ''Completed'''
+        - '1: status is ''Completed'''
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "count", "semantic_role": "measure", "aggregation":
+          "sum", "additivity": "additive", "nullable": false, "classification": {"pii": "none", "sensitivity":
+          "internal"}, "glossary_terms": ["Completion Status"], "derivation": "Defined in the SML dataset
+          FACT_FSA_VEHICLE (column sql); not a physical column. Summing it counts VIN assignments in status
+          ''Completed''.", "derived": true}'
+    - name: IS_OPEN
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: CASE WHEN COMPLETION_STATUS = 'Open' THEN 1 ELSE 0 END
+      label: Is Open
+      description: 'SML calculated column: 1 when COMPLETION_STATUS = ''Open'', else 0. Open VIN Count
+        sums it. ''Open'' is one status only: Scheduled and In-Progress rows are not open, although they
+        are outstanding.'
+      ai_context:
+        instructions: Aggregate with sum, additive.
+        examples:
+        - '0: status is not ''Open'''
+        - '1: status is ''Open'''
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "count", "semantic_role": "measure", "aggregation":
+          "sum", "additivity": "additive", "nullable": false, "classification": {"pii": "none", "sensitivity":
+          "internal"}, "glossary_terms": ["Completion Status", "Outstanding Work"], "derivation": "Defined
+          in the SML dataset FACT_FSA_VEHICLE (column sql); not a physical column. Summing it counts VIN
+          assignments in status ''Open''.", "derived": true}'
+    - name: IS_SCHEDULED
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: CASE WHEN COMPLETION_STATUS = 'Scheduled' THEN 1 ELSE 0 END
+      label: Is Scheduled
+      description: 'SML calculated column: 1 when COMPLETION_STATUS = ''Scheduled'', else 0. Scheduled
+        VIN Count sums it.'
+      ai_context:
+        instructions: Aggregate with sum, additive.
+        examples:
+        - '0: status is not ''Scheduled'''
+        - '1: status is ''Scheduled'''
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "count", "semantic_role": "measure", "aggregation":
+          "sum", "additivity": "additive", "nullable": false, "classification": {"pii": "none", "sensitivity":
+          "internal"}, "glossary_terms": ["Completion Status"], "derivation": "Defined in the SML dataset
+          FACT_FSA_VEHICLE (column sql); not a physical column. Summing it counts VIN assignments in status
+          ''Scheduled''.", "derived": true}'
+    - name: IS_IN_PROGRESS
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: CASE WHEN COMPLETION_STATUS = 'In-Progress' THEN 1 ELSE 0 END
+      label: Is In Progress
+      description: 'SML calculated column: 1 when COMPLETION_STATUS = ''In-Progress'', else 0. In Progress
+        VIN Count sums it.'
+      ai_context:
+        instructions: Aggregate with sum, additive.
+        examples:
+        - '0: status is not ''In-Progress'''
+        - '1: status is ''In-Progress'''
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "count", "semantic_role": "measure", "aggregation":
+          "sum", "additivity": "additive", "nullable": false, "classification": {"pii": "none", "sensitivity":
+          "internal"}, "glossary_terms": ["Completion Status"], "derivation": "Defined in the SML dataset
+          FACT_FSA_VEHICLE (column sql); not a physical column. Summing it counts VIN assignments in status
+          ''In-Progress''.", "derived": true}'
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"label": "FSA Vehicle Assignment", "role": "fact", "fact_type": "accumulating_snapshot",
+        "grain": "one row per FSA campaign x vehicle (VIN assignment)", "row_count": 770559, "time_column":
+        "LAUNCHED_DATE_ID", "refresh_cadence": "static synthetic demo data, status as of 2025-05-14",
+        "lineage": {"source_file": "Snowflake SE_DEMO_LIBRARY.AUTO_FSA.FACT_FSA_VEHICLE (no CSV in this
+        bundle); SML dataset datasets/FACT_FSA_VEHICLE.yml in the auto_fsa repo", "generator": "not in
+        this bundle (the demo data generator was not shared with the SML repo)", "method": "Synthetic
+        demo data for a fictional automotive OEM, loaded before the SML model was built. Columns and types
+        come from the SML dataset; values quoted here come from the deployed AtScale model on demo2 (2026-11-26).
+        Description written after the fact (2026-11-26 backfill): the SML carries no descriptions, so
+        it was written from the SML definition, the SE''s talk track and NLQ docs, and answers from the
+        deployed AtScale model on demo2."}, "tags": ["fact", "fsa", "accumulating-snapshot"]}'
+  - name: FACT_FSA_PART_REQUIREMENT
+    source: SE_DEMO_LIBRARY.AUTO_FSA.FACT_FSA_PART_REQUIREMENT
+    unique_keys:
+    - - FSA_PART_REQ_ID
+    description: 'Parts each campaign''s remedy needs: quantity per vehicle, total quantity required (affected
+      VINs x quantity per vehicle) and estimated lead time, dated by an as-of date. In demo2 there are
+      11 rows: one per campaign x part, dated at the campaign launch, for 8 of the 10 campaigns (24S-005
+      and 24T-007 have none). Total Parts Required is 973,244. Grain: one row per FSA campaign x part
+      x as-of date.'
+    ai_context:
+      instructions: Sizes parts demand per campaign and links campaigns to parts and suppliers. No declared
+        primary key (the SML records none); the key named in natural_key has not been verified unique.
+        row_count 11 is inferred from demo2 (11 campaign x part combinations, Avg Qty Per Vehicle 1.364
+        = 15/11); not a warehouse count. Requirements are dated at campaign launch only, so 'next 30 days'
+        or forward-looking demand questions cannot be answered. 24S-005 and 24T-007 have no part requirement
+        rows. TOTAL_QTY_REQUIRED is the campaign's full requirement, not the open remainder.
+      synonyms:
+      - parts demand
+      - bill of materials
+      - remedy parts
+      examples:
+      - What's Total Parts Required across all open FSAs, broken down by Part Category?
+    fields:
+    - name: FSA_PART_REQ_ID
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: FSA_PART_REQ_ID
+      dimension:
+        is_time: false
+      label: FSA Part Requirement ID
+      description: Surrogate key of the campaign x part requirement row.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "identifier", "semantic_role": "key", "nullable":
+          false, "classification": {"pii": "none", "sensitivity": "internal"}, "quality_checks": ["not_null",
+          "unique"]}'
+    - name: FSA_CAMPAIGN_ID
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: FSA_CAMPAIGN_ID
+      dimension:
+        is_time: false
+      label: FSA Campaign ID
+      description: Campaign whose remedy needs the part; joins to DIM_FSA_CAMPAIGN.FSA_CAMPAIGN_ID. This
+        is the only campaign-to-part link in the data.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "foreign_key", "semantic_role": "foreign_key",
+          "nullable": false, "references": {"table": "DIM_FSA_CAMPAIGN", "column": "FSA_CAMPAIGN_ID"},
+          "classification": {"pii": "none", "sensitivity": "internal"}, "quality_checks": ["relationships"]}'
+    - name: PART_ID
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: PART_ID
+      dimension:
+        is_time: false
+      label: Part ID
+      description: Part the remedy needs; joins to DIM_PART.PART_ID and through it to the part's supplier.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "foreign_key", "semantic_role": "foreign_key",
+          "nullable": false, "references": {"table": "DIM_PART", "column": "PART_ID"}, "classification":
+          {"pii": "none", "sensitivity": "internal"}, "quality_checks": ["relationships"]}'
+    - name: AS_OF_DATE_ID
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: AS_OF_DATE_ID
+      dimension:
+        is_time: false
+      label: As Of Date ID
+      description: Date the requirement is stated as of; joins to DIM_DATE.DATE_ID as the As Of Date role.
+        In demo2 it equals the campaign launch date on every row.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "foreign_key", "semantic_role": "foreign_key",
+          "nullable": true, "references": {"table": "DIM_DATE", "column": "DATE_ID"}, "classification":
+          {"pii": "none", "sensitivity": "internal"}, "glossary_terms": ["Role-Played Date"], "quality_checks":
+          ["relationships"]}'
+    - name: QTY_REQUIRED_PER_VEHICLE
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: QTY_REQUIRED_PER_VEHICLE
+      label: Qty Required per Vehicle
+      description: Units of the part one vehicle's repair needs (1 for most parts, 2 for Strut Assembly
+        Front, 4 for Door Latch). Average it (Avg Qty Per Vehicle); summing it across rows is meaningless.
+      ai_context:
+        instructions: Aggregate with avg, non-additive.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "count", "semantic_role": "measure", "unit":
+          "units per vehicle", "aggregation": "avg", "additivity": "non_additive", "nullable": true, "range":
+          {"min": 1, "max": 4}, "classification": {"pii": "none", "sensitivity": "internal"}, "glossary_terms":
+          ["Qty per Vehicle"]}'
+    - name: TOTAL_QTY_REQUIRED
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: TOTAL_QTY_REQUIRED
+      label: Total Qty Required
+      description: 'Total units of the part the campaign needs: affected vehicles x quantity per vehicle
+        (e.g. 25S-009: 78,395 VINs x 2 struts = 156,790). Additive across campaigns, parts and as-of dates;
+        Total Parts Required sums it.'
+      ai_context:
+        instructions: Aggregate with sum, additive.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "count", "semantic_role": "measure", "unit":
+          "units", "aggregation": "sum", "additivity": "additive", "nullable": true, "classification":
+          {"pii": "none", "sensitivity": "internal"}, "glossary_terms": ["Parts Requirement"]}'
+    - name: ESTIMATED_LEAD_TIME_DAYS
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: ESTIMATED_LEAD_TIME_DAYS
+      label: Estimated Lead Time Days
+      description: Estimated days to obtain the part for this campaign (7 to 30 in demo2). Average it
+        (Avg Estimated Lead Time Days), never sum it.
+      ai_context:
+        instructions: Aggregate with avg, non-additive.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "duration", "semantic_role": "measure", "unit":
+          "days", "aggregation": "avg", "additivity": "non_additive", "nullable": true, "range": {"min":
+          7, "max": 30}, "classification": {"pii": "none", "sensitivity": "internal"}, "glossary_terms":
+          ["Lead Time"]}'
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"label": "FSA Part Requirement", "role": "fact", "fact_type": "periodic_snapshot", "grain":
+        "one row per FSA campaign x part x as-of date", "row_count": 11, "time_column": "AS_OF_DATE_ID",
+        "refresh_cadence": "static synthetic demo data", "lineage": {"source_file": "Snowflake SE_DEMO_LIBRARY.AUTO_FSA.FACT_FSA_PART_REQUIREMENT
+        (no CSV in this bundle); SML dataset datasets/FACT_FSA_PART_REQUIREMENT.yml in the auto_fsa repo",
+        "generator": "not in this bundle (the demo data generator was not shared with the SML repo)",
+        "method": "Synthetic demo data for a fictional automotive OEM, loaded before the SML model was
+        built. Columns and types come from the SML dataset; values quoted here come from the deployed
+        AtScale model on demo2 (2026-11-26). Description written after the fact (2026-11-26 backfill):
+        the SML carries no descriptions, so it was written from the SML definition, the SE''s talk track
+        and NLQ docs, and answers from the deployed AtScale model on demo2."}, "tags": ["fact", "parts"]}'
+  - name: FACT_PART_INVENTORY_SNAPSHOT
+    source: SE_DEMO_LIBRARY.AUTO_FSA.FACT_PART_INVENTORY_SNAPSHOT
+    unique_keys:
+    - - INVENTORY_SNAPSHOT_ID
+    description: 'Monthly snapshot of each dealer''s stock of FSA parts: on hand, on order, allocated
+      to repairs, and days of supply, plus a stockout-risk flag (days of supply under 7). Snapshots run
+      monthly from 2023-01-01 to 2025-05-01. Quantities are balances: never add them across snapshot dates.
+      The latest snapshot (2025-05-01) holds only three parts: Strut Assembly Front, Catalytic Converter
+      and AC Compressor. Grain: one row per dealer x part x snapshot date (monthly, on the 1st).'
+    ai_context:
+      instructions: 'Shows whether dealers have the parts to complete open FSA work and where stockouts
+        threaten throughput. No declared primary key (the SML records none); the key named in natural_key
+        has not been verified unique. Row count unknown: no data or profile was available to this backfill.
+        No campaign key: inventory relates to campaigns only through PART_ID; in AtScale, inventory metrics
+        repeat their total on campaign rows. The SML defines On Hand / On Order / Allocated / Stockout
+        Risk Count as plain sums with no semi-additive setting, so without a snapshot filter they add
+        up all 29 snapshots.'
+      synonyms:
+      - dealer inventory
+      - stock levels
+      - parts on hand
+      examples:
+      - Which parts are at risk of stockout given current dealer inventory?
+      - What's our days-of-supply by part category in each region?
+    fields:
+    - name: INVENTORY_SNAPSHOT_ID
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: INVENTORY_SNAPSHOT_ID
+      dimension:
+        is_time: false
+      label: Inventory Snapshot ID
+      description: Surrogate key of the dealer x part x snapshot row.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "identifier", "semantic_role": "key", "nullable":
+          false, "classification": {"pii": "none", "sensitivity": "internal"}, "quality_checks": ["not_null",
+          "unique"]}'
+    - name: DEALER_ID
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: DEALER_ID
+      dimension:
+        is_time: false
+      label: Dealer ID
+      description: Dealer holding the stock; joins to DIM_DEALER.DEALER_ID (Dealer dimension, shared with
+        the FSA vehicle fact).
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "foreign_key", "semantic_role": "foreign_key",
+          "nullable": false, "references": {"table": "DIM_DEALER", "column": "DEALER_ID"}, "classification":
+          {"pii": "none", "sensitivity": "internal"}, "quality_checks": ["relationships"]}'
+    - name: PART_ID
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: PART_ID
+      dimension:
+        is_time: false
+      label: Part ID
+      description: Part counted; joins to DIM_PART.PART_ID (Part dimension, shared with the requirement
+        fact) and through it to the supplier.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "foreign_key", "semantic_role": "foreign_key",
+          "nullable": false, "references": {"table": "DIM_PART", "column": "PART_ID"}, "classification":
+          {"pii": "none", "sensitivity": "internal"}, "quality_checks": ["relationships"]}'
+    - name: SNAPSHOT_DATE_ID
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: SNAPSHOT_DATE_ID
+      dimension:
+        is_time: false
+      label: Snapshot Date ID
+      description: 'Date of the snapshot (the 1st of each month); joins to DIM_DATE.DATE_ID as the Snapshot
+        Date role. Filter to one snapshot (latest: 2025-05-01) for any stock-level answer.'
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "foreign_key", "semantic_role": "foreign_key",
+          "nullable": false, "references": {"table": "DIM_DATE", "column": "DATE_ID"}, "classification":
+          {"pii": "none", "sensitivity": "internal"}, "glossary_terms": ["Role-Played Date"], "quality_checks":
+          ["relationships"]}'
+    - name: ON_HAND_QTY
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: ON_HAND_QTY
+      label: On Hand Qty
+      description: 'Units of the part physically in stock at the dealer on the snapshot date. A balance:
+        sum across dealers and parts within one snapshot, never across snapshots (latest snapshot total
+        66,554; all snapshots summed 2,111,259).'
+      ai_context:
+        instructions: Aggregate with sum, semi-additive.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "count", "semantic_role": "measure", "unit":
+          "units", "aggregation": "sum", "additivity": "semi_additive", "nullable": true, "classification":
+          {"pii": "none", "sensitivity": "internal"}, "glossary_terms": ["On-Hand Inventory"]}'
+    - name: ON_ORDER_QTY
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: ON_ORDER_QTY
+      label: On Order Qty
+      description: 'Units of the part ordered from the supplier and not yet received (incoming supply)
+        on the snapshot date. A balance: sum within one snapshot only (28,365 on 2025-05-01).'
+      ai_context:
+        instructions: Aggregate with sum, semi-additive.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "count", "semantic_role": "measure", "unit":
+          "units", "aggregation": "sum", "additivity": "semi_additive", "nullable": true, "classification":
+          {"pii": "none", "sensitivity": "internal"}, "glossary_terms": ["On-Order Quantity"]}'
+    - name: ALLOCATED_QTY
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: ALLOCATED_QTY
+      label: Allocated Qty
+      description: 'Units of on-hand stock already committed to scheduled repairs on the snapshot date.
+        A balance: sum within one snapshot only (16,849 on 2025-05-01).'
+      ai_context:
+        instructions: Aggregate with sum, semi-additive.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "count", "semantic_role": "measure", "unit":
+          "units", "aggregation": "sum", "additivity": "semi_additive", "nullable": true, "classification":
+          {"pii": "none", "sensitivity": "internal"}, "glossary_terms": ["Allocated Quantity"]}'
+    - name: DAYS_OF_SUPPLY
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: DAYS_OF_SUPPLY
+      label: Days of Supply
+      description: How many days the dealer's stock of the part covers at the current usage rate, on the
+        snapshot date. Average it within one snapshot (Avg Days of Supply, 30.5 days on 2025-05-01); never
+        sum it. Under 7 days counts as stockout risk.
+      ai_context:
+        instructions: Aggregate with avg, non-additive.
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "duration", "semantic_role": "measure", "unit":
+          "days", "aggregation": "avg", "additivity": "non_additive", "nullable": true, "classification":
+          {"pii": "none", "sensitivity": "internal"}, "glossary_terms": ["Days of Supply", "Stockout Risk"]}'
+    - name: IS_STOCKOUT_RISK
+      expression:
+        dialects:
+        - dialect: ANSI_SQL
+          expression: CASE WHEN DAYS_OF_SUPPLY < 7 THEN 1 ELSE 0 END
+      label: Is Stockout Risk
+      description: 'SML calculated column: 1 when DAYS_OF_SUPPLY < 7, else 0. Stockout Risk Count sums
+        it, so the count is of dealer x part rows at risk; sum it within one snapshot only (517 on 2025-05-01).'
+      ai_context:
+        instructions: Aggregate with sum, semi-additive.
+        examples:
+        - '0: 7 or more days of supply'
+        - '1: under 7 days of supply (at risk)'
+      custom_extensions:
+      - vendor_name: COMMON
+        data: '{"data_type": "NUMBER(38,0)", "logical_type": "count", "semantic_role": "measure", "aggregation":
+          "sum", "additivity": "semi_additive", "nullable": false, "classification": {"pii": "none", "sensitivity":
+          "internal"}, "glossary_terms": ["Stockout Risk"], "derivation": "Defined in the SML dataset
+          FACT_PART_INVENTORY_SNAPSHOT (column sql); not a physical column. The 7-day threshold is the
+          business definition of stockout risk.", "derived": true}'
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"label": "Part Inventory Snapshot", "role": "fact", "fact_type": "periodic_snapshot", "grain":
+        "one row per dealer x part x snapshot date (monthly, on the 1st)", "time_column": "SNAPSHOT_DATE_ID",
+        "refresh_cadence": "static synthetic demo data, monthly snapshots 2023-01-01 to 2025-05-01", "lineage":
+        {"source_file": "Snowflake SE_DEMO_LIBRARY.AUTO_FSA.FACT_PART_INVENTORY_SNAPSHOT (no CSV in this
+        bundle); SML dataset datasets/FACT_PART_INVENTORY_SNAPSHOT.yml in the auto_fsa repo", "generator":
+        "not in this bundle (the demo data generator was not shared with the SML repo)", "method": "Synthetic
+        demo data for a fictional automotive OEM, loaded before the SML model was built. Columns and types
+        come from the SML dataset; values quoted here come from the deployed AtScale model on demo2 (2026-11-26).
+        Description written after the fact (2026-11-26 backfill): the SML carries no descriptions, so
+        it was written from the SML definition, the SE''s talk track and NLQ docs, and answers from the
+        deployed AtScale model on demo2."}, "tags": ["fact", "inventory", "snapshot"]}'
+  relationships:
+  - name: fsa_vehicle_to_campaign
+    from: FACT_FSA_VEHICLE
+    to: DIM_FSA_CAMPAIGN
+    from_columns:
+    - FSA_CAMPAIGN_ID
+    to_columns:
+    - FSA_CAMPAIGN_ID
+    ai_context:
+      instructions: Each VIN assignment belongs to one campaign (model relationship fsa_vehicle_fsa_campaign).
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"cardinality": "many_to_one"}'
+  - name: fsa_vehicle_to_vehicle
+    from: FACT_FSA_VEHICLE
+    to: DIM_VEHICLE
+    from_columns:
+    - VEHICLE_ID
+    to_columns:
+    - VEHICLE_ID
+    ai_context:
+      instructions: Each VIN assignment is for one vehicle; a vehicle can have assignments in several
+        campaigns (fsa_vehicle_vehicle).
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"cardinality": "many_to_one"}'
+  - name: fsa_vehicle_to_dealer
+    from: FACT_FSA_VEHICLE
+    to: DIM_DEALER
+    from_columns:
+    - DEALER_ID
+    to_columns:
+    - DEALER_ID
+    ai_context:
+      instructions: Each VIN assignment is attributed to one repairing dealer (fsa_vehicle_dealer).
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"cardinality": "many_to_one"}'
+  - name: fsa_vehicle_launched_date
+    from: FACT_FSA_VEHICLE
+    to: DIM_DATE
+    from_columns:
+    - LAUNCHED_DATE_ID
+    to_columns:
+    - DATE_ID
+    ai_context:
+      instructions: 'Role-played date: Launched Date (model relationship fsa_vehicle_launched_date, role
+        ''Launched {0}'').'
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"cardinality": "many_to_one", "role": "launched_date"}'
+  - name: fsa_vehicle_notification_date
+    from: FACT_FSA_VEHICLE
+    to: DIM_DATE
+    from_columns:
+    - NOTIFICATION_DATE_ID
+    to_columns:
+    - DATE_ID
+    ai_context:
+      instructions: 'Role-played date: Notification Date (model relationship fsa_vehicle_notification_date,
+        role ''Notification {0}'').'
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"cardinality": "many_to_one", "role": "notification_date"}'
+  - name: fsa_vehicle_scheduled_date
+    from: FACT_FSA_VEHICLE
+    to: DIM_DATE
+    from_columns:
+    - SCHEDULED_DATE_ID
+    to_columns:
+    - DATE_ID
+    ai_context:
+      instructions: 'Role-played date: Scheduled Date (model relationship fsa_vehicle_scheduled_date,
+        role ''Scheduled {0}'').'
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"cardinality": "many_to_one", "role": "scheduled_date"}'
+  - name: fsa_vehicle_completion_date
+    from: FACT_FSA_VEHICLE
+    to: DIM_DATE
+    from_columns:
+    - COMPLETION_DATE_ID
+    to_columns:
+    - DATE_ID
+    ai_context:
+      instructions: 'Role-played date: Completion Date (model relationship fsa_vehicle_completion_date,
+        role ''Completion {0}'').'
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"cardinality": "many_to_one", "role": "completion_date"}'
+  - name: part_req_to_campaign
+    from: FACT_FSA_PART_REQUIREMENT
+    to: DIM_FSA_CAMPAIGN
+    from_columns:
+    - FSA_CAMPAIGN_ID
+    to_columns:
+    - FSA_CAMPAIGN_ID
+    ai_context:
+      instructions: Each requirement row belongs to one campaign (fsa_part_req_fsa_campaign).
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"cardinality": "many_to_one"}'
+  - name: part_req_to_part
+    from: FACT_FSA_PART_REQUIREMENT
+    to: DIM_PART
+    from_columns:
+    - PART_ID
+    to_columns:
+    - PART_ID
+    ai_context:
+      instructions: Each requirement row is for one part (fsa_part_req_part).
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"cardinality": "many_to_one"}'
+  - name: part_req_as_of_date
+    from: FACT_FSA_PART_REQUIREMENT
+    to: DIM_DATE
+    from_columns:
+    - AS_OF_DATE_ID
+    to_columns:
+    - DATE_ID
+    ai_context:
+      instructions: 'Role-played date: As Of Date (fsa_part_req_as_of_date).'
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"cardinality": "many_to_one", "role": "as_of_date"}'
+  - name: inventory_to_dealer
+    from: FACT_PART_INVENTORY_SNAPSHOT
+    to: DIM_DEALER
+    from_columns:
+    - DEALER_ID
+    to_columns:
+    - DEALER_ID
+    ai_context:
+      instructions: Each snapshot row is one dealer's stock (inv_snapshot_dealer).
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"cardinality": "many_to_one"}'
+  - name: inventory_to_part
+    from: FACT_PART_INVENTORY_SNAPSHOT
+    to: DIM_PART
+    from_columns:
+    - PART_ID
+    to_columns:
+    - PART_ID
+    ai_context:
+      instructions: Each snapshot row is one part's stock (inv_snapshot_part).
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"cardinality": "many_to_one"}'
+  - name: inventory_snapshot_date
+    from: FACT_PART_INVENTORY_SNAPSHOT
+    to: DIM_DATE
+    from_columns:
+    - SNAPSHOT_DATE_ID
+    to_columns:
+    - DATE_ID
+    ai_context:
+      instructions: 'Role-played date: Snapshot Date (inv_snapshot_snapshot_date).'
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"cardinality": "many_to_one", "role": "snapshot_date"}'
+  - name: dealer_to_geography
+    from: DIM_DEALER
+    to: DIM_GEOGRAPHY
+    from_columns:
+    - GEOGRAPHY_ID
+    to_columns:
+    - GEOGRAPHY_ID
+    ai_context:
+      instructions: 'Snowflake join inside the Dealer dimension: dealer to its zip/county/state/region.'
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"cardinality": "many_to_one"}'
+  - name: campaign_to_fsa_type
+    from: DIM_FSA_CAMPAIGN
+    to: DIM_FSA_TYPE
+    from_columns:
+    - FSA_TYPE_ID
+    to_columns:
+    - FSA_TYPE_ID
+    ai_context:
+      instructions: 'Snowflake join inside the FSA Campaign dimension: campaign to its type.'
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"cardinality": "many_to_one"}'
+  - name: part_to_supplier
+    from: DIM_PART
+    to: DIM_SUPPLIER
+    from_columns:
+    - SUPPLIER_ID
+    to_columns:
+    - SUPPLIER_ID
+    ai_context:
+      instructions: 'Embedded Part Name -> Supplier Name relationship in the model: each part has one
+        supplier, so part-level facts roll up to suppliers.'
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"cardinality": "many_to_one"}'
+  - name: vehicle_to_model
+    from: DIM_VEHICLE
+    to: DIM_VEHICLE_MODEL
+    from_columns:
+    - MODEL_ID
+    to_columns:
+    - MODEL_ID
+    ai_context:
+      instructions: 'Snowflake join inside the Vehicle dimension: vehicle to its model and class.'
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"cardinality": "many_to_one"}'
+  - name: vehicle_to_originating_dealer
+    from: DIM_VEHICLE
+    to: DIM_DEALER
+    from_columns:
+    - ORIGINATING_DEALER_ID
+    to_columns:
+    - DEALER_ID
+    ai_context:
+      instructions: Selling dealer of the vehicle. Not used by the semantic model.
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"cardinality": "many_to_one"}'
+  metrics:
+  - name: affected_vin_count
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: COUNT(DISTINCT FACT_FSA_VEHICLE.VEHICLE_ID)
+    description: 'Number of distinct vehicles assigned to the campaign(s) in scope: COUNT(DISTINCT FACT_FSA_VEHICLE.VEHICLE_ID).
+      Within one campaign it equals the VIN assignments; across campaigns a vehicle in several campaigns
+      counts once (410,950 distinct vehicles vs 770,559 assignments), so it is not additive across campaigns.
+      24T-007: 49,629. Use FSA Vehicle Row Count for total assignments. All SML metrics use unrelated_dimensions_handling:
+      repeat, so sliced by a dimension their fact does not join, they repeat the unsliced total.'
+    ai_context:
+      instructions: AtScale metric 'Affected VIN Count (count distinct VEHICLE_ID, folder FSA Completion)'.
+      synonyms:
+      - affected vehicles
+      - affected VINs
+      - recall population
+      - vehicles affected
+      - recall activity
+      examples:
+      - How many vehicles are affected by FSA-24-007, and where are they?
+      - What's our overall completion rate by campaign? By dealer region?
+      - How does completion rate compare between safety recalls and customer satisfaction programs?
+      - Which model lines are driving the most recall activity?
+      - For each campaign launched last year, what percent of affected vehicles have we completed as of
+        today, and how does that compare to the same window last year?
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"label": "Affected VIN Count", "type": "count", "base_table": "FACT_FSA_VEHICLE", "aggregation":
+        "count_distinct", "additivity": "non_additive", "unit": "vehicles", "format": "#,##0", "default_time_grain":
+        "month", "valid_dimensions": ["DIM_FSA_CAMPAIGN.CAMPAIGN_CODE", "DIM_FSA_TYPE.FSA_TYPE_NAME",
+        "DIM_GEOGRAPHY.REGION", "DIM_GEOGRAPHY.STATE", "DIM_DEALER.DEALER_NAME", "DIM_VEHICLE_MODEL.VEHICLE_CLASS",
+        "DIM_VEHICLE_MODEL.MODEL_NAME", "DIM_VEHICLE.MODEL_YEAR", "DIM_DATE.YEAR", "DIM_DATE.QUARTER",
+        "DIM_DATE.MONTH", "DIM_DATE.WEEK_OF_YEAR"], "glossary_terms": ["Affected VIN"]}'
+  - name: fsa_vehicle_row_count
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: COUNT(FACT_FSA_VEHICLE.FSA_VEHICLE_ID)
+    description: 'Number of VIN assignment rows: COUNT(FACT_FSA_VEHICLE.FSA_VEHICLE_ID). Additive across
+      campaigns, dealers and dates; 770,559 in total. It is the correct denominator for a per-assignment
+      completion rate.'
+    ai_context:
+      instructions: AtScale metric 'FSA Vehicle Row Count (count non-null FSA_VEHICLE_ID)'.
+      synonyms:
+      - VIN assignments
+      - assignments
+      - campaign vehicles
+      examples:
+      - For safety-critical campaigns, what's our days-to-notification SLA performance?
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"label": "FSA Vehicle Row Count", "type": "count", "base_table": "FACT_FSA_VEHICLE", "aggregation":
+        "count", "additivity": "additive", "unit": "assignments", "format": "#,##0", "default_time_grain":
+        "month", "valid_dimensions": ["DIM_FSA_CAMPAIGN.CAMPAIGN_CODE", "DIM_FSA_TYPE.FSA_TYPE_NAME",
+        "DIM_GEOGRAPHY.REGION", "DIM_GEOGRAPHY.STATE", "DIM_DEALER.DEALER_NAME", "DIM_VEHICLE_MODEL.VEHICLE_CLASS",
+        "DIM_VEHICLE_MODEL.MODEL_NAME", "DIM_VEHICLE.MODEL_YEAR", "DIM_DATE.YEAR", "DIM_DATE.QUARTER",
+        "DIM_DATE.MONTH", "DIM_DATE.WEEK_OF_YEAR"], "glossary_terms": ["VIN Assignment"]}'
+  - name: completed_vin_count
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: SUM(FACT_FSA_VEHICLE.IS_COMPLETED)
+    description: 'VIN assignments whose status is Completed: SUM(IS_COMPLETED). Additive across campaigns,
+      dealers and dates (334,709 in total). Sliced by Completion Date it is completion velocity (e.g.
+      weekly completions).'
+    ai_context:
+      instructions: AtScale metric 'Completed VIN Count (sum IS_COMPLETED)'.
+      synonyms:
+      - completed
+      - completions
+      - repairs completed
+      - completion velocity
+      - remedied VINs
+      examples:
+      - What's our overall completion rate by campaign? By dealer region?
+      - Show me weekly completion velocity for the last 12 weeks per campaign.
+      - How does completion rate compare between safety recalls and customer satisfaction programs?
+      - How does this year's completion rate compare to last year's?
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"label": "Completed VIN Count", "type": "count", "base_table": "FACT_FSA_VEHICLE", "aggregation":
+        "sum", "additivity": "additive", "unit": "vehicles", "format": "#,##0", "default_time_grain":
+        "month", "valid_dimensions": ["DIM_FSA_CAMPAIGN.CAMPAIGN_CODE", "DIM_FSA_TYPE.FSA_TYPE_NAME",
+        "DIM_GEOGRAPHY.REGION", "DIM_GEOGRAPHY.STATE", "DIM_DEALER.DEALER_NAME", "DIM_VEHICLE_MODEL.VEHICLE_CLASS",
+        "DIM_VEHICLE_MODEL.MODEL_NAME", "DIM_VEHICLE.MODEL_YEAR", "DIM_DATE.YEAR", "DIM_DATE.QUARTER",
+        "DIM_DATE.MONTH", "DIM_DATE.WEEK_OF_YEAR"], "glossary_terms": ["Completed VIN", "Completion Status"]}'
+  - name: open_vin_count
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: SUM(FACT_FSA_VEHICLE.IS_OPEN)
+    description: 'VIN assignments whose status is exactly ''Open'': SUM(IS_OPEN) (244,646 in total). Additive.
+      It excludes Scheduled (132,414) and In-Progress (58,790) work; for ''outstanding'' or ''not yet
+      completed'' use outstanding_vin_count (435,850). The talk track maps ''outstanding'' to this metric;
+      say which definition the answer uses.'
+    ai_context:
+      instructions: AtScale metric 'Open VIN Count (sum IS_OPEN)'.
+      synonyms:
+      - open VINs
+      - open FSA volume
+      - backlog
+      - still open
+      examples:
+      - Which campaigns are stalled - and is it parts supply or dealer throughput?
+      - Which 10 dealers have the most outstanding completions across all active campaigns?
+      - What's our total open-FSA volume and how does it trend over time?
+      - Of vehicles affected by safety-critical campaigns launched 90+ days ago and still open, where
+        are they concentrated by dealer region and what's the parts stockout situation there?
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"label": "Open VIN Count", "type": "count", "base_table": "FACT_FSA_VEHICLE", "aggregation":
+        "sum", "additivity": "additive", "unit": "vehicles", "format": "#,##0", "default_time_grain":
+        "month", "valid_dimensions": ["DIM_FSA_CAMPAIGN.CAMPAIGN_CODE", "DIM_FSA_TYPE.FSA_TYPE_NAME",
+        "DIM_GEOGRAPHY.REGION", "DIM_GEOGRAPHY.STATE", "DIM_DEALER.DEALER_NAME", "DIM_VEHICLE_MODEL.VEHICLE_CLASS",
+        "DIM_VEHICLE_MODEL.MODEL_NAME", "DIM_VEHICLE.MODEL_YEAR", "DIM_DATE.YEAR", "DIM_DATE.QUARTER",
+        "DIM_DATE.MONTH", "DIM_DATE.WEEK_OF_YEAR"], "glossary_terms": ["Open VIN", "Outstanding Work"]}'
+  - name: scheduled_vin_count
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: SUM(FACT_FSA_VEHICLE.IS_SCHEDULED)
+    description: 'VIN assignments with a booked appointment not yet started: SUM(IS_SCHEDULED) (132,414).
+      Additive; a stage of the Affected > Scheduled > In-Progress > Completed funnel.'
+    ai_context:
+      instructions: AtScale metric 'Scheduled VIN Count (sum IS_SCHEDULED)'.
+      synonyms:
+      - scheduled
+      - appointments booked
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"label": "Scheduled VIN Count", "type": "count", "base_table": "FACT_FSA_VEHICLE", "aggregation":
+        "sum", "additivity": "additive", "unit": "vehicles", "format": "#,##0", "default_time_grain":
+        "month", "valid_dimensions": ["DIM_FSA_CAMPAIGN.CAMPAIGN_CODE", "DIM_FSA_TYPE.FSA_TYPE_NAME",
+        "DIM_GEOGRAPHY.REGION", "DIM_GEOGRAPHY.STATE", "DIM_DEALER.DEALER_NAME", "DIM_VEHICLE_MODEL.VEHICLE_CLASS",
+        "DIM_VEHICLE_MODEL.MODEL_NAME", "DIM_VEHICLE.MODEL_YEAR", "DIM_DATE.YEAR", "DIM_DATE.QUARTER",
+        "DIM_DATE.MONTH", "DIM_DATE.WEEK_OF_YEAR"], "glossary_terms": ["Completion Status"]}'
+  - name: in_progress_vin_count
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: SUM(FACT_FSA_VEHICLE.IS_IN_PROGRESS)
+    description: 'VIN assignments being repaired: SUM(IS_IN_PROGRESS) (58,790). Additive; a funnel stage.'
+    ai_context:
+      instructions: AtScale metric 'In Progress VIN Count (sum IS_IN_PROGRESS)'.
+      synonyms:
+      - in progress
+      - in repair
+      - WIP
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"label": "In Progress VIN Count", "type": "count", "base_table": "FACT_FSA_VEHICLE", "aggregation":
+        "sum", "additivity": "additive", "unit": "vehicles", "format": "#,##0", "default_time_grain":
+        "month", "valid_dimensions": ["DIM_FSA_CAMPAIGN.CAMPAIGN_CODE", "DIM_FSA_TYPE.FSA_TYPE_NAME",
+        "DIM_GEOGRAPHY.REGION", "DIM_GEOGRAPHY.STATE", "DIM_DEALER.DEALER_NAME", "DIM_VEHICLE_MODEL.VEHICLE_CLASS",
+        "DIM_VEHICLE_MODEL.MODEL_NAME", "DIM_VEHICLE.MODEL_YEAR", "DIM_DATE.YEAR", "DIM_DATE.QUARTER",
+        "DIM_DATE.MONTH", "DIM_DATE.WEEK_OF_YEAR"], "glossary_terms": ["Completion Status"]}'
+  - name: outstanding_vin_count
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: '{{open_vin_count}} + {{scheduled_vin_count}} + {{in_progress_vin_count}}'
+    description: 'NOT IN THE SML. VIN assignments not yet completed (Open + Scheduled + In-Progress):
+      435,850 in total. Provided because questions about ''outstanding'' or ''not completed'' work usually
+      mean this, while the model''s Open VIN Count covers status ''Open'' only.'
+    ai_context:
+      instructions: Not in the SML; add it to the model if the demo should map 'outstanding' to it.
+      synonyms:
+      - outstanding
+      - not completed
+      - remaining
+      - open work
+      examples:
+      - Which 10 dealers have the most outstanding completions across all active campaigns?
+      - Of vehicles affected by safety-critical campaigns launched 90+ days ago and still open, where
+        are they concentrated by dealer region and what's the parts stockout situation there?
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"label": "Outstanding VIN Count", "type": "derived", "base_table": "FACT_FSA_VEHICLE", "aggregation":
+        "sum", "additivity": "additive", "unit": "vehicles", "format": "#,##0", "default_time_grain":
+        "month", "valid_dimensions": ["DIM_FSA_CAMPAIGN.CAMPAIGN_CODE", "DIM_FSA_TYPE.FSA_TYPE_NAME",
+        "DIM_GEOGRAPHY.REGION", "DIM_GEOGRAPHY.STATE", "DIM_DEALER.DEALER_NAME", "DIM_VEHICLE_MODEL.VEHICLE_CLASS",
+        "DIM_VEHICLE_MODEL.MODEL_NAME", "DIM_VEHICLE.MODEL_YEAR", "DIM_DATE.YEAR", "DIM_DATE.QUARTER",
+        "DIM_DATE.MONTH", "DIM_DATE.WEEK_OF_YEAR"], "glossary_terms": ["Outstanding Work"]}'
+  - name: completion_rate
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: SUM(FACT_FSA_VEHICLE.IS_COMPLETED) / COUNT(DISTINCT FACT_FSA_VEHICLE.VEHICLE_ID)
+    description: 'The model''s completion rate: Completed VIN Count / Affected VIN Count, NULL when Affected
+      is 0. Per campaign it is the share of affected vehicles repaired (24T-007 18.7%, 23S-001 66.1%).
+      Across campaigns the denominator counts each vehicle once while the numerator counts every completed
+      assignment, so the rate is inflated (all campaigns 81.4% vs 43.4% per assignment; Safety Recall
+      76.6% vs 50.0%). Sliced by Completion Date it is near or above 100% because only completed vehicles
+      have a completion date. Compute it as a ratio of the two counts, never an average of per-campaign
+      rates; prefer completion_rate_per_assignment above campaign level.'
+    ai_context:
+      instructions: 'Ratio of sums: ({{completed_vin_count}}) / ({{affected_vin_count}}). Never average
+        a per-row ratio. AtScale metric ''Completion Rate (calculation, format percent)''. Ratio of a
+        row count to a distinct count: valid per campaign only.'
+      synonyms:
+      - completion rate
+      - percent complete
+      - remedy rate
+      - '% completed'
+      examples:
+      - What's our overall completion rate by campaign? By dealer region?
+      - How does completion rate compare between safety recalls and customer satisfaction programs?
+      - For each campaign launched last year, what percent of affected vehicles have we completed as of
+        today, and how does that compare to the same window last year?
+      - How does this year's completion rate compare to last year's?
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"label": "Completion Rate", "type": "ratio", "numerator": "{{completed_vin_count}}", "denominator":
+        "{{affected_vin_count}}", "base_table": "FACT_FSA_VEHICLE", "aggregation": "none", "additivity":
+        "non_additive", "unit": "ratio (0-1)", "format": "0.0%", "default_time_grain": "month", "valid_dimensions":
+        ["DIM_FSA_CAMPAIGN.CAMPAIGN_CODE", "DIM_FSA_TYPE.FSA_TYPE_NAME", "DIM_GEOGRAPHY.REGION", "DIM_GEOGRAPHY.STATE",
+        "DIM_DEALER.DEALER_NAME", "DIM_VEHICLE_MODEL.VEHICLE_CLASS", "DIM_VEHICLE_MODEL.MODEL_NAME", "DIM_VEHICLE.MODEL_YEAR",
+        "DIM_DATE.YEAR", "DIM_DATE.QUARTER", "DIM_DATE.MONTH", "DIM_DATE.WEEK_OF_YEAR"], "glossary_terms":
+        ["Completion Rate"]}'
+  - name: completion_rate_per_assignment
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: SUM(FACT_FSA_VEHICLE.IS_COMPLETED) / COUNT(FACT_FSA_VEHICLE.FSA_VEHICLE_ID)
+    description: 'NOT IN THE SML. Completed VIN Count / FSA Vehicle Row Count: the share of VIN assignments
+      completed. Equal to Completion Rate within one campaign, and the correct rollup above it: 43.4%
+      overall, 50.0% Safety Recall, 24.1% Customer Satisfaction Program, 18.7% TSB, 43.3% to 43.6% per
+      region.'
+    ai_context:
+      instructions: 'Ratio of sums: ({{completed_vin_count}}) / ({{fsa_vehicle_row_count}}). Never average
+        a per-row ratio. Not in the SML; recommended fix for the model''s Completion Rate.'
+      synonyms:
+      - true completion rate
+      - assignment completion rate
+      examples:
+      - What's our overall completion rate by campaign? By dealer region?
+      - How does completion rate compare between safety recalls and customer satisfaction programs?
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"label": "Completion Rate (per assignment)", "type": "ratio", "numerator": "{{completed_vin_count}}",
+        "denominator": "{{fsa_vehicle_row_count}}", "base_table": "FACT_FSA_VEHICLE", "aggregation": "none",
+        "additivity": "non_additive", "unit": "ratio (0-1)", "format": "0.0%", "default_time_grain": "month",
+        "valid_dimensions": ["DIM_FSA_CAMPAIGN.CAMPAIGN_CODE", "DIM_FSA_TYPE.FSA_TYPE_NAME", "DIM_GEOGRAPHY.REGION",
+        "DIM_GEOGRAPHY.STATE", "DIM_DEALER.DEALER_NAME", "DIM_VEHICLE_MODEL.VEHICLE_CLASS", "DIM_VEHICLE_MODEL.MODEL_NAME",
+        "DIM_VEHICLE.MODEL_YEAR", "DIM_DATE.YEAR", "DIM_DATE.QUARTER", "DIM_DATE.MONTH", "DIM_DATE.WEEK_OF_YEAR"],
+        "glossary_terms": ["Completion Rate"]}'
+  - name: avg_days_to_completion
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: AVG(FACT_FSA_VEHICLE.DAYS_TO_COMPLETION)
+    description: 'Average of DAYS_TO_COMPLETION over the rows in scope (rows without a value are ignored):
+      the mean days to repair a VIN. Not additive; recompute per slice. About 42 days for every campaign
+      and region in demo2 (41.94 West to 42.03 Northeast).'
+    ai_context:
+      instructions: AtScale metric 'Avg Days to Completion (average)'. The NLQ asks for time to FIRST
+        completion; this is the average.
+      synonyms:
+      - days to complete
+      - time to completion
+      - cycle time
+      - repair turnaround
+      examples:
+      - What's the time from campaign launch to first completion at each dealer region?
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"label": "Avg Days to Completion", "type": "derived", "base_table": "FACT_FSA_VEHICLE",
+        "aggregation": "avg", "additivity": "non_additive", "unit": "days", "format": "#,##0.0", "default_time_grain":
+        "month", "valid_dimensions": ["DIM_FSA_CAMPAIGN.CAMPAIGN_CODE", "DIM_FSA_TYPE.FSA_TYPE_NAME",
+        "DIM_GEOGRAPHY.REGION", "DIM_GEOGRAPHY.STATE", "DIM_DEALER.DEALER_NAME", "DIM_VEHICLE_MODEL.VEHICLE_CLASS",
+        "DIM_VEHICLE_MODEL.MODEL_NAME", "DIM_VEHICLE.MODEL_YEAR", "DIM_DATE.YEAR", "DIM_DATE.QUARTER",
+        "DIM_DATE.MONTH", "DIM_DATE.WEEK_OF_YEAR"], "glossary_terms": ["Days to Completion"]}'
+  - name: avg_days_since_launch
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: AVG(FACT_FSA_VEHICLE.DAYS_SINCE_LAUNCH)
+    description: 'Average of DAYS_SINCE_LAUNCH: campaign age in days at 2025-05-14, averaged over VIN
+      assignments (477.7 overall; 91 for 25R-010, 881 for 23S-001). Not additive. It is the same for open
+      and closed rows, so it is not the age of open work.'
+    ai_context:
+      instructions: AtScale metric 'Avg Days Since Launch (average)'.
+      synonyms:
+      - campaign age
+      - days since launch
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"label": "Avg Days Since Launch", "type": "derived", "base_table": "FACT_FSA_VEHICLE", "aggregation":
+        "avg", "additivity": "non_additive", "unit": "days", "format": "#,##0.0", "default_time_grain":
+        "month", "valid_dimensions": ["DIM_FSA_CAMPAIGN.CAMPAIGN_CODE", "DIM_FSA_TYPE.FSA_TYPE_NAME",
+        "DIM_GEOGRAPHY.REGION", "DIM_GEOGRAPHY.STATE", "DIM_DEALER.DEALER_NAME", "DIM_VEHICLE_MODEL.VEHICLE_CLASS",
+        "DIM_VEHICLE_MODEL.MODEL_NAME", "DIM_VEHICLE.MODEL_YEAR", "DIM_DATE.YEAR", "DIM_DATE.QUARTER",
+        "DIM_DATE.MONTH", "DIM_DATE.WEEK_OF_YEAR"], "glossary_terms": ["Days Since Launch"]}'
+  - name: notification_sla_pct
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: SUM(CASE WHEN notification_calendar_date - launched_calendar_date <= 7 THEN 1 ELSE
+          0 END) / COUNT(FACT_FSA_VEHICLE.FSA_VEHICLE_ID)
+    description: 'NOT IN THE SML. Share of VIN assignments whose owner notification date is within 7 days
+      of the campaign launch date. The talk track and NLQ doc describe it (with an IS_NOTIFIED_ON_SLA
+      column), but the model does not have it. Computed by hand from demo2 for safety recalls: 41.7% (244,124
+      of 585,731), 41.4% to 42.1% per campaign.'
+    ai_context:
+      instructions: 'Ratio of sums: (assignments notified within 7 days of launch) / ({{fsa_vehicle_row_count}}).
+        Never average a per-row ratio. Not in the SML. notification_calendar_date and launched_calendar_date
+        are DIM_DATE.CALENDAR_DATE joined twice, through NOTIFICATION_DATE_ID and LAUNCHED_DATE_ID; see
+        nlq_smoke_tests.sql NLQ 7.'
+      synonyms:
+      - notification SLA
+      - days-to-notification SLA
+      - notified on time
+      examples:
+      - For safety-critical campaigns, what's our days-to-notification SLA performance?
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"label": "Notification SLA %", "type": "ratio", "numerator": "assignments notified within
+        7 days of launch", "denominator": "{{fsa_vehicle_row_count}}", "base_table": "FACT_FSA_VEHICLE",
+        "aggregation": "none", "additivity": "non_additive", "unit": "ratio (0-1)", "format": "0.0%",
+        "default_time_grain": "month", "valid_dimensions": ["DIM_FSA_CAMPAIGN.CAMPAIGN_CODE", "DIM_FSA_TYPE.FSA_TYPE_NAME",
+        "DIM_GEOGRAPHY.REGION", "DIM_GEOGRAPHY.STATE", "DIM_DEALER.DEALER_NAME", "DIM_VEHICLE_MODEL.VEHICLE_CLASS",
+        "DIM_VEHICLE_MODEL.MODEL_NAME", "DIM_VEHICLE.MODEL_YEAR", "DIM_DATE.YEAR", "DIM_DATE.QUARTER",
+        "DIM_DATE.MONTH", "DIM_DATE.WEEK_OF_YEAR"], "glossary_terms": ["Notification SLA"]}'
+  - name: total_parts_required
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: SUM(FACT_FSA_PART_REQUIREMENT.TOTAL_QTY_REQUIRED)
+    description: 'Units of parts the campaigns'' remedies need: SUM(TOTAL_QTY_REQUIRED). Additive across
+      campaigns, parts, suppliers and as-of dates; 973,244 in total (Suspension / Strut Assembly Front
+      156,790 is the largest). It is the full campaign requirement, not the open remainder, and requirements
+      are dated at launch. All SML metrics use unrelated_dimensions_handling: repeat, so sliced by a dimension
+      their fact does not join, they repeat the unsliced total.'
+    ai_context:
+      instructions: AtScale metric 'Total Parts Required (sum TOTAL_QTY_REQUIRED)'.
+      synonyms:
+      - parts required
+      - parts demand
+      - total qty required
+      - parts needed
+      examples:
+      - What parts do we need over the next 30 days across all open FSAs?
+      - Which tier-1 suppliers are bottlenecks for our active FSAs?
+      - Compare on-time delivery rates across our top suppliers.
+      - Which parts are single-sourced and tied to safety-critical campaigns?
+      - Compare this quarter's FSA-driven parts spend to prior quarters.
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"label": "Total Parts Required", "type": "simple", "base_table": "FACT_FSA_PART_REQUIREMENT",
+        "aggregation": "sum", "additivity": "additive", "unit": "units", "format": "#,##0", "default_time_grain":
+        "month", "valid_dimensions": ["DIM_FSA_CAMPAIGN.CAMPAIGN_CODE", "DIM_FSA_TYPE.FSA_TYPE_NAME",
+        "DIM_PART.PART_CATEGORY", "DIM_PART.PART_NAME", "DIM_SUPPLIER.SUPPLIER_NAME", "DIM_SUPPLIER.SUPPLIER_COUNTRY",
+        "DIM_DATE.YEAR", "DIM_DATE.QUARTER"], "glossary_terms": ["Parts Requirement"]}'
+  - name: avg_qty_per_vehicle
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: AVG(FACT_FSA_PART_REQUIREMENT.QTY_REQUIRED_PER_VEHICLE)
+    description: 'Average QTY_REQUIRED_PER_VEHICLE over requirement rows (1.36 overall: 1 for most parts,
+      2 struts, 4 door latches). Not additive.'
+    ai_context:
+      instructions: AtScale metric 'Avg Qty Per Vehicle (average)'.
+      synonyms:
+      - qty per vehicle
+      - parts per repair
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"label": "Avg Qty Per Vehicle", "type": "derived", "base_table": "FACT_FSA_PART_REQUIREMENT",
+        "aggregation": "avg", "additivity": "non_additive", "unit": "units per vehicle", "format": "#,##0.00",
+        "default_time_grain": "month", "valid_dimensions": ["DIM_FSA_CAMPAIGN.CAMPAIGN_CODE", "DIM_FSA_TYPE.FSA_TYPE_NAME",
+        "DIM_PART.PART_CATEGORY", "DIM_PART.PART_NAME", "DIM_SUPPLIER.SUPPLIER_NAME", "DIM_SUPPLIER.SUPPLIER_COUNTRY",
+        "DIM_DATE.YEAR", "DIM_DATE.QUARTER"], "glossary_terms": ["Qty per Vehicle"]}'
+  - name: avg_estimated_lead_time_days
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: AVG(FACT_FSA_PART_REQUIREMENT.ESTIMATED_LEAD_TIME_DAYS)
+    description: Average ESTIMATED_LEAD_TIME_DAYS over requirement rows (17.4 days overall; 7 to 30 per
+      part). Not additive.
+    ai_context:
+      instructions: AtScale metric 'Avg Estimated Lead Time (label Avg Estimated Lead Time Days)'.
+      synonyms:
+      - lead time
+      - estimated lead time
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"label": "Avg Estimated Lead Time Days", "type": "derived", "base_table": "FACT_FSA_PART_REQUIREMENT",
+        "aggregation": "avg", "additivity": "non_additive", "unit": "days", "format": "#,##0.0", "default_time_grain":
+        "month", "valid_dimensions": ["DIM_FSA_CAMPAIGN.CAMPAIGN_CODE", "DIM_FSA_TYPE.FSA_TYPE_NAME",
+        "DIM_PART.PART_CATEGORY", "DIM_PART.PART_NAME", "DIM_SUPPLIER.SUPPLIER_NAME", "DIM_SUPPLIER.SUPPLIER_COUNTRY",
+        "DIM_DATE.YEAR", "DIM_DATE.QUARTER"], "glossary_terms": ["Lead Time"]}'
+  - name: fsa_parts_spend
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: SUM(FACT_FSA_PART_REQUIREMENT.TOTAL_QTY_REQUIRED * DIM_PART.UNIT_COST)
+    description: 'NOT IN THE SML. Estimated cost of the parts the campaigns need: SUM(TOTAL_QTY_REQUIRED
+      x DIM_PART.UNIT_COST). Additive. The NLQ doc lists it as ''a downstream calc not yet in the base
+      model''.'
+    ai_context:
+      instructions: Not in the SML and not checked on demo2 (Unit Cost is not visible there).
+      synonyms:
+      - parts spend
+      - FSA parts cost
+      - remedy parts cost
+      examples:
+      - Compare this quarter's FSA-driven parts spend to prior quarters.
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"label": "FSA Parts Spend", "type": "derived", "base_table": "FACT_FSA_PART_REQUIREMENT",
+        "aggregation": "sum", "additivity": "additive", "unit": "USD", "format": "$#,##0", "default_time_grain":
+        "month", "valid_dimensions": ["DIM_FSA_CAMPAIGN.CAMPAIGN_CODE", "DIM_FSA_TYPE.FSA_TYPE_NAME",
+        "DIM_PART.PART_CATEGORY", "DIM_PART.PART_NAME", "DIM_SUPPLIER.SUPPLIER_NAME", "DIM_SUPPLIER.SUPPLIER_COUNTRY",
+        "DIM_DATE.YEAR", "DIM_DATE.QUARTER"], "glossary_terms": ["FSA Parts Spend"]}'
+  - name: supplier_count
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: COUNT(DISTINCT DIM_PART.SUPPLIER_ID)
+    description: 'NOT IN THE SML. Distinct suppliers per part: COUNT(DISTINCT DIM_PART.SUPPLIER_ID). Always
+      1 per PART_ID, because DIM_PART carries one supplier per part, so every part is single-sourced.'
+    ai_context:
+      instructions: Not in the SML.
+      synonyms:
+      - number of suppliers
+      - sources
+      examples:
+      - Which parts are single-sourced and tied to safety-critical campaigns?
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"label": "Supplier Count", "type": "derived", "base_table": "FACT_FSA_PART_REQUIREMENT",
+        "aggregation": "count_distinct", "additivity": "non_additive", "unit": "suppliers", "format":
+        "#,##0", "default_time_grain": "month", "valid_dimensions": ["DIM_FSA_CAMPAIGN.CAMPAIGN_CODE",
+        "DIM_FSA_TYPE.FSA_TYPE_NAME", "DIM_PART.PART_CATEGORY", "DIM_PART.PART_NAME", "DIM_SUPPLIER.SUPPLIER_NAME",
+        "DIM_SUPPLIER.SUPPLIER_COUNTRY", "DIM_DATE.YEAR", "DIM_DATE.QUARTER"], "glossary_terms": ["Single-Sourced
+        Part"]}'
+  - name: on_hand_inventory
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: SUM(FACT_PART_INVENTORY_SNAPSHOT.ON_HAND_QTY)
+    description: 'Units in dealer stock: SUM(ON_HAND_QTY) within one snapshot date (66,554 on 2025-05-01).
+      Sums across dealers and parts, never across snapshot dates: take the latest snapshot in the period.
+      The SML defines it as a plain sum, so in AtScale an unfiltered query adds all 29 snapshots (2,111,259).'
+    ai_context:
+      instructions: 'Semi-additive: do not sum across FACT_PART_INVENTORY_SNAPSHOT.SNAPSHOT_DATE_ID; take
+        the last value. AtScale metric ''On Hand Inventory (sum ON_HAND_QTY)''. The SML has no semi-additive
+        setting; filter Snapshot Day.'
+      synonyms:
+      - on hand
+      - stock
+      - inventory on hand
+      examples:
+      - Which parts are at risk of stockout given current dealer inventory and incoming shipments?
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"label": "On Hand Inventory", "type": "semi_additive", "base_table": "FACT_PART_INVENTORY_SNAPSHOT",
+        "aggregation": "sum", "additivity": "semi_additive", "non_additive_dimension": {"column": "FACT_PART_INVENTORY_SNAPSHOT.SNAPSHOT_DATE_ID",
+        "window": "last"}, "unit": "units", "format": "#,##0", "default_time_grain": "month", "valid_dimensions":
+        ["DIM_PART.PART_CATEGORY", "DIM_PART.PART_NAME", "DIM_SUPPLIER.SUPPLIER_NAME", "DIM_GEOGRAPHY.REGION",
+        "DIM_GEOGRAPHY.STATE", "DIM_DEALER.DEALER_NAME", "DIM_DATE.YEAR", "DIM_DATE.MONTH", "DIM_DATE.CALENDAR_DATE"],
+        "glossary_terms": ["On-Hand Inventory"]}'
+  - name: on_order_quantity
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: SUM(FACT_PART_INVENTORY_SNAPSHOT.ON_ORDER_QTY)
+    description: 'Units on order from suppliers (incoming supply): SUM(ON_ORDER_QTY) within one snapshot
+      date (28,365 on 2025-05-01). Never sum across snapshots; the SML defines it as a plain sum.'
+    ai_context:
+      instructions: 'Semi-additive: do not sum across FACT_PART_INVENTORY_SNAPSHOT.SNAPSHOT_DATE_ID; take
+        the last value. AtScale metric ''On Order Quantity (sum ON_ORDER_QTY)''. The SML has no semi-additive
+        setting; filter Snapshot Day.'
+      synonyms:
+      - on order
+      - incoming shipments
+      - incoming supply
+      examples:
+      - Which parts are at risk of stockout given current dealer inventory and incoming shipments?
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"label": "On Order Quantity", "type": "semi_additive", "base_table": "FACT_PART_INVENTORY_SNAPSHOT",
+        "aggregation": "sum", "additivity": "semi_additive", "non_additive_dimension": {"column": "FACT_PART_INVENTORY_SNAPSHOT.SNAPSHOT_DATE_ID",
+        "window": "last"}, "unit": "units", "format": "#,##0", "default_time_grain": "month", "valid_dimensions":
+        ["DIM_PART.PART_CATEGORY", "DIM_PART.PART_NAME", "DIM_SUPPLIER.SUPPLIER_NAME", "DIM_GEOGRAPHY.REGION",
+        "DIM_GEOGRAPHY.STATE", "DIM_DEALER.DEALER_NAME", "DIM_DATE.YEAR", "DIM_DATE.MONTH", "DIM_DATE.CALENDAR_DATE"],
+        "glossary_terms": ["On-Order Quantity"]}'
+  - name: allocated_quantity
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: SUM(FACT_PART_INVENTORY_SNAPSHOT.ALLOCATED_QTY)
+    description: 'Units of stock committed to repairs: SUM(ALLOCATED_QTY) within one snapshot date (16,849
+      on 2025-05-01). Never sum across snapshots; the SML defines it as a plain sum.'
+    ai_context:
+      instructions: 'Semi-additive: do not sum across FACT_PART_INVENTORY_SNAPSHOT.SNAPSHOT_DATE_ID; take
+        the last value. AtScale metric ''Allocated Quantity (sum ALLOCATED_QTY)''. The SML has no semi-additive
+        setting; filter Snapshot Day.'
+      synonyms:
+      - allocated
+      - committed stock
+      - committed demand
+      examples:
+      - Which parts are at risk of stockout given current dealer inventory and incoming shipments?
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"label": "Allocated Quantity", "type": "semi_additive", "base_table": "FACT_PART_INVENTORY_SNAPSHOT",
+        "aggregation": "sum", "additivity": "semi_additive", "non_additive_dimension": {"column": "FACT_PART_INVENTORY_SNAPSHOT.SNAPSHOT_DATE_ID",
+        "window": "last"}, "unit": "units", "format": "#,##0", "default_time_grain": "month", "valid_dimensions":
+        ["DIM_PART.PART_CATEGORY", "DIM_PART.PART_NAME", "DIM_SUPPLIER.SUPPLIER_NAME", "DIM_GEOGRAPHY.REGION",
+        "DIM_GEOGRAPHY.STATE", "DIM_DEALER.DEALER_NAME", "DIM_DATE.YEAR", "DIM_DATE.MONTH", "DIM_DATE.CALENDAR_DATE"],
+        "glossary_terms": ["Allocated Quantity"]}'
+  - name: avg_days_of_supply
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: AVG(FACT_PART_INVENTORY_SNAPSHOT.DAYS_OF_SUPPLY)
+    description: 'Average DAYS_OF_SUPPLY over dealer x part rows: the typical days of stock cover. Filter
+      to one snapshot (30.5 days on 2025-05-01; Suspension / Midwest lowest at 25.6). Not additive and
+      unweighted by volume. Inventory has no campaign key: in AtScale it repeats its total on campaign
+      rows.'
+    ai_context:
+      instructions: AtScale metric 'Avg Days of Supply (average)'.
+      synonyms:
+      - days of supply
+      - DOS
+      - stock cover
+      - weeks of supply
+      examples:
+      - Which campaigns are stalled - and is it parts supply or dealer throughput?
+      - Which parts are at risk of stockout given current dealer inventory and incoming shipments?
+      - What's our days-of-supply by part category in each region?
+      - Of vehicles affected by safety-critical campaigns launched 90+ days ago and still open, where
+        are they concentrated by dealer region and what's the parts stockout situation there?
+      - Which suppliers are tied to those at-risk parts?
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"label": "Avg Days of Supply", "type": "derived", "base_table": "FACT_PART_INVENTORY_SNAPSHOT",
+        "aggregation": "avg", "additivity": "non_additive", "unit": "days", "format": "#,##0.0", "default_time_grain":
+        "month", "valid_dimensions": ["DIM_PART.PART_CATEGORY", "DIM_PART.PART_NAME", "DIM_SUPPLIER.SUPPLIER_NAME",
+        "DIM_GEOGRAPHY.REGION", "DIM_GEOGRAPHY.STATE", "DIM_DEALER.DEALER_NAME", "DIM_DATE.YEAR", "DIM_DATE.MONTH",
+        "DIM_DATE.CALENDAR_DATE"], "glossary_terms": ["Days of Supply"]}'
+  - name: stockout_risk_count
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: SUM(FACT_PART_INVENTORY_SNAPSHOT.IS_STOCKOUT_RISK)
+    description: 'Dealer x part rows with under 7 days of supply: SUM(IS_STOCKOUT_RISK) within one snapshot
+      date (517 on 2025-05-01: Strut Assembly Front 187, Catalytic Converter 174, AC Compressor 156).
+      It counts dealer-part positions at risk, not parts or units. Never sum across snapshots (all snapshots
+      summed 17,559); the SML defines it as a plain sum.'
+    ai_context:
+      instructions: 'Semi-additive: do not sum across FACT_PART_INVENTORY_SNAPSHOT.SNAPSHOT_DATE_ID; take
+        the last value. AtScale metric ''Stockout Risk Count (sum IS_STOCKOUT_RISK)''. The SML has no
+        semi-additive setting; filter Snapshot Day.'
+      synonyms:
+      - stockout risk
+      - at-risk parts
+      - parts at risk
+      - low stock
+      examples:
+      - Which campaigns are stalled - and is it parts supply or dealer throughput?
+      - Which parts are at risk of stockout given current dealer inventory and incoming shipments?
+      - Of vehicles affected by safety-critical campaigns launched 90+ days ago and still open, where
+        are they concentrated by dealer region and what's the parts stockout situation there?
+      - Which suppliers are tied to those at-risk parts?
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"label": "Stockout Risk Count", "type": "semi_additive", "base_table": "FACT_PART_INVENTORY_SNAPSHOT",
+        "aggregation": "sum", "additivity": "semi_additive", "non_additive_dimension": {"column": "FACT_PART_INVENTORY_SNAPSHOT.SNAPSHOT_DATE_ID",
+        "window": "last"}, "unit": "dealer-part positions", "format": "#,##0", "default_time_grain": "month",
+        "valid_dimensions": ["DIM_PART.PART_CATEGORY", "DIM_PART.PART_NAME", "DIM_SUPPLIER.SUPPLIER_NAME",
+        "DIM_GEOGRAPHY.REGION", "DIM_GEOGRAPHY.STATE", "DIM_DEALER.DEALER_NAME", "DIM_DATE.YEAR", "DIM_DATE.MONTH",
+        "DIM_DATE.CALENDAR_DATE"], "glossary_terms": ["Stockout Risk"]}'
+  - name: affected_vin_count_yoy
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: '{{affected_vin_count}} for the same Launched period one year earlier'
+    description: 'Time-intelligence calculation (MDX) in the SML; its SQL expression here is descriptive
+      only. Affected VIN Count for the same period one year earlier on the Launched Date hierarchy (ParallelPeriod
+      at Launched Year). Despite the name it returns the prior-year value, not a change. Needs a Launched
+      Date level in the query. demo2 returned 85,386 for 2023 Q1 (the 2022 Q4 value) where no 2022 Q1
+      data exists: treat edge periods with care.'
+    ai_context:
+      instructions: AtScale metric 'Affected VIN Count YoY (ParallelPeriod, Launched Date)'.
+      synonyms:
+      - affected VINs last year
+      - prior year affected
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"label": "Affected VIN Count YoY", "type": "derived", "base_table": "FACT_FSA_VEHICLE",
+        "aggregation": "none", "additivity": "non_additive", "unit": "vehicles", "format": "#,##0", "default_time_grain":
+        "quarter", "valid_dimensions": ["DIM_DATE.YEAR", "DIM_DATE.QUARTER", "DIM_DATE.MONTH"], "glossary_terms":
+        ["Affected VIN"]}'
+  - name: affected_vin_count_ytd
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: '{{affected_vin_count}} accumulated year to date on the Launched calendar'
+    description: Time-intelligence calculation (MDX) in the SML; its SQL expression here is descriptive
+      only. Affected VIN Count accumulated from the start of the Launched year to the current Launched
+      period (PeriodsToDate). Needs a Launched Date level in the query; aggregates the distinct count
+      over the periods.
+    ai_context:
+      instructions: AtScale metric 'Affected VIN Count YTD (PeriodsToDate, Launched Date)'.
+      synonyms:
+      - affected YTD
+      - recall activity year to date
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"label": "Affected VIN Count YTD", "type": "derived", "base_table": "FACT_FSA_VEHICLE",
+        "aggregation": "none", "additivity": "non_additive", "unit": "vehicles", "format": "#,##0", "default_time_grain":
+        "quarter", "valid_dimensions": ["DIM_DATE.YEAR", "DIM_DATE.QUARTER", "DIM_DATE.MONTH"], "glossary_terms":
+        ["Affected VIN"]}'
+  - name: completed_vin_count_yoy
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: '{{completed_vin_count}} for the same Completion period one year earlier'
+    description: 'Time-intelligence calculation (MDX) in the SML; its SQL expression here is descriptive
+      only. Completed VIN Count for the same period one year earlier on the Completion Date hierarchy
+      (prior-year value, not a change). demo2: 2025 returns 172,577 (the 2024 completions).'
+    ai_context:
+      instructions: AtScale metric 'Completed VIN Count YoY (ParallelPeriod, Completion Date)'.
+      synonyms:
+      - completions last year
+      - prior year completions
+      examples:
+      - How does this year's completion rate compare to last year's?
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"label": "Completed VIN Count YoY", "type": "derived", "base_table": "FACT_FSA_VEHICLE",
+        "aggregation": "none", "additivity": "non_additive", "unit": "vehicles", "format": "#,##0", "default_time_grain":
+        "year", "valid_dimensions": ["DIM_DATE.YEAR", "DIM_DATE.QUARTER", "DIM_DATE.MONTH"], "glossary_terms":
+        ["Completed VIN"]}'
+  - name: completed_vin_count_ytd
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: '{{completed_vin_count}} accumulated year to date on the Completion calendar'
+    description: Time-intelligence calculation (MDX) in the SML; its SQL expression here is descriptive
+      only. Completed VIN Count accumulated from the start of the Completion year to the current Completion
+      period.
+    ai_context:
+      instructions: AtScale metric 'Completed VIN Count YTD (PeriodsToDate, Completion Date)'.
+      synonyms:
+      - completions YTD
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"label": "Completed VIN Count YTD", "type": "derived", "base_table": "FACT_FSA_VEHICLE",
+        "aggregation": "sum", "additivity": "non_additive", "unit": "vehicles", "format": "#,##0", "default_time_grain":
+        "month", "valid_dimensions": ["DIM_DATE.YEAR", "DIM_DATE.QUARTER", "DIM_DATE.MONTH"], "glossary_terms":
+        ["Completed VIN"]}'
+  - name: completion_rate_yoy
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: '{{completion_rate}} for the same Completion period one year earlier'
+    description: Time-intelligence calculation (MDX) in the SML; its SQL expression here is descriptive
+      only. Completion Rate for the same period one year earlier on the Completion Date hierarchy. Because
+      Completion Rate sliced by Completion Date counts only completed vehicles in its denominator, both
+      it and its YoY are near or above 100% (2025 YoY = 1.095); it does not answer 'is this year's completion
+      rate better than last year's'.
+    ai_context:
+      instructions: AtScale metric 'Completion Rate YoY (format percent)'. Not meaningful as built; see
+        completion_rate.
+      synonyms:
+      - completion rate last year
+      - completion rate prior year
+      examples:
+      - For each campaign launched last year, what percent of affected vehicles have we completed as of
+        today, and how does that compare to the same window last year?
+      - How does this year's completion rate compare to last year's?
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"label": "Completion Rate YoY", "type": "derived", "base_table": "FACT_FSA_VEHICLE", "aggregation":
+        "none", "additivity": "non_additive", "unit": "ratio (0-1)", "format": "0.0%", "default_time_grain":
+        "year", "valid_dimensions": ["DIM_DATE.YEAR", "DIM_DATE.QUARTER"], "glossary_terms": ["Completion
+        Rate"]}'
+  - name: completion_rate_prior_period
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: '{{completion_rate}} for the previous Completion period'
+    description: Time-intelligence calculation (MDX) in the SML; its SQL expression here is descriptive
+      only. Completion Rate for the previous member of the Completion Date hierarchy at the queried level
+      (PrevMember). Same caveat as Completion Rate YoY.
+    ai_context:
+      instructions: AtScale metric 'Completion Rate Prior Period (format percent)'.
+      synonyms:
+      - completion rate last period
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"label": "Completion Rate Prior Period", "type": "derived", "base_table": "FACT_FSA_VEHICLE",
+        "aggregation": "none", "additivity": "non_additive", "unit": "ratio (0-1)", "format": "0.0%",
+        "default_time_grain": "month", "valid_dimensions": ["DIM_DATE.YEAR", "DIM_DATE.QUARTER", "DIM_DATE.MONTH"],
+        "glossary_terms": ["Completion Rate"]}'
+  - name: total_parts_required_prior_period
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: '{{total_parts_required}} for the previous As Of period'
+    description: Time-intelligence calculation (MDX) in the SML; its SQL expression here is descriptive
+      only. Total Parts Required for the previous member of the As Of Date hierarchy (PrevMember). On
+      demo2 (2026-11-26) at As Of quarter level it returned values that are not the previous quarter's
+      (2023 Q2 -> 72,424, the 2025 Q1 value; 2022 Q4 -> 84,762); verify before demoing.
+    ai_context:
+      instructions: AtScale metric 'Total Parts Required Prior Period'. Returned unexpected values on
+        demo2.
+      synonyms:
+      - parts required last quarter
+      examples:
+      - Compare this quarter's FSA-driven parts spend to prior quarters.
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"label": "Total Parts Required Prior Period", "type": "derived", "base_table": "FACT_FSA_PART_REQUIREMENT",
+        "aggregation": "none", "additivity": "non_additive", "unit": "units", "format": "#,##0", "default_time_grain":
+        "quarter", "valid_dimensions": ["DIM_DATE.YEAR", "DIM_DATE.QUARTER"], "glossary_terms": ["Parts
+        Requirement"]}'
+  - name: on_hand_inventory_prior_snapshot
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: '{{on_hand_inventory}} at the previous Snapshot period'
+    description: 'Time-intelligence calculation (MDX) in the SML; its SQL expression here is descriptive
+      only. On Hand Inventory at the previous member of the Snapshot Date hierarchy (PrevMember): at Day
+      level, the previous monthly snapshot.'
+    ai_context:
+      instructions: AtScale metric 'On Hand Inventory Prior Snapshot'.
+      synonyms:
+      - last month's stock
+      - prior snapshot on hand
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"label": "On Hand Inventory Prior Snapshot", "type": "derived", "base_table": "FACT_PART_INVENTORY_SNAPSHOT",
+        "aggregation": "none", "additivity": "non_additive", "unit": "units", "format": "#,##0", "default_time_grain":
+        "month", "valid_dimensions": ["DIM_DATE.CALENDAR_DATE", "DIM_DATE.MONTH"], "glossary_terms": ["On-Hand
+        Inventory"]}'
+  - name: avg_days_of_supply_prior_snapshot
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: '{{avg_days_of_supply}} at the previous Snapshot period'
+    description: Time-intelligence calculation (MDX) in the SML; its SQL expression here is descriptive
+      only. Avg Days of Supply at the previous member of the Snapshot Date hierarchy (PrevMember).
+    ai_context:
+      instructions: AtScale metric 'Avg Days of Supply Prior Snapshot'.
+      synonyms:
+      - last month's days of supply
+    custom_extensions:
+    - vendor_name: COMMON
+      data: '{"label": "Avg Days of Supply Prior Snapshot", "type": "derived", "base_table": "FACT_PART_INVENTORY_SNAPSHOT",
+        "aggregation": "none", "additivity": "non_additive", "unit": "days", "format": "#,##0.0", "default_time_grain":
+        "month", "valid_dimensions": ["DIM_DATE.CALENDAR_DATE", "DIM_DATE.MONTH"], "glossary_terms": ["Days
+        of Supply"]}'
+  custom_extensions:
+  - vendor_name: COMMON
+    data: '{"domain": "Automotive Manufacturing", "currency": "USD", "window": {"start": "2022-12-15",
+      "end": "2025-05-14", "grain": "day", "current_period": "2025-05-14"}, "synthetic": true, "glossary":
+      [{"term": "Field Service Action", "abbreviation": "FSA", "definition": "Any OEM-initiated corrective
+      program that requires dealers to inspect or repair vehicles in the field: safety recalls, customer
+      satisfaction programs and technical service bulletins. Each FSA is a campaign with a code, an affected
+      vehicle population and a remedy.", "synonyms": ["FSA", "field action", "campaign", "recall campaign"],
+      "related_terms": ["FSA Type", "Campaign Code"], "columns": ["DIM_FSA_CAMPAIGN.FSA_CAMPAIGN_ID",
+      "DIM_FSA_CAMPAIGN.CAMPAIGN_CODE"], "metrics": ["affected_vin_count"]}, {"term": "FSA Type", "definition":
+      "Category of FSA: Safety Recall, Customer Satisfaction Program or Technical Service Bulletin.",
+      "business_rules": "The type letter in the campaign code matches: S, R, T.", "synonyms": ["campaign
+      type", "action type"], "related_terms": ["Safety Recall"], "columns": ["DIM_FSA_TYPE.FSA_TYPE_NAME",
+      "DIM_FSA_TYPE.MANDATORY", "DIM_FSA_TYPE.URGENCY_LEVEL"], "metrics": []}, {"term": "Safety Recall",
+      "definition": "FSA type that remedies a safety defect, usually mandatory and filed with the federal
+      regulator. Six of the ten campaigns (585,731 VIN assignments).", "synonyms": ["recall", "safety
+      campaign"], "related_terms": ["Safety Critical", "FSA Type"], "columns": ["DIM_FSA_TYPE.FSA_TYPE_NAME",
+      "DIM_FSA_CAMPAIGN.NHTSA_FILED"], "metrics": ["affected_vin_count"]}, {"term": "Safety Critical",
+      "definition": "Campaign flag (DIM_FSA_CAMPAIGN.SAFETY_CRITICAL) marking campaigns that fix a safety-critical
+      defect. ''Safety-critical campaigns'' filters on it.", "business_rules": "Not visible through the
+      demo2 model; FSA Type = ''Safety Recall'' was used as a proxy in this backfill, unverified.", "synonyms":
+      ["safety-critical", "critical campaigns"], "related_terms": ["Safety Recall"], "columns": ["DIM_FSA_CAMPAIGN.SAFETY_CRITICAL"],
+      "metrics": []}, {"term": "Campaign Code", "definition": "Business identifier of a campaign, YY +
+      type letter + ''-'' + sequence (e.g. 24T-007). A question about ''FSA-24-007'' means 24T-007.",
+      "synonyms": ["FSA number", "recall number", "campaign ID"], "related_terms": ["Field Service Action"],
+      "columns": ["DIM_FSA_CAMPAIGN.CAMPAIGN_CODE"], "metrics": []}, {"term": "Active Campaign", "definition":
+      "A campaign still being worked (STATUS = ''Active'' per the NLQ docs). ''Active FSAs'' filters on
+      it.", "business_rules": "Stored status values were not available to this backfill; check them.",
+      "synonyms": ["active FSA", "open campaign", "in-flight campaign"], "related_terms": ["Field Service
+      Action"], "columns": ["DIM_FSA_CAMPAIGN.STATUS"], "metrics": []}, {"term": "VIN Assignment", "definition":
+      "One vehicle assigned to one campaign: a row of FACT_FSA_VEHICLE. A vehicle can have assignments
+      in several campaigns.", "synonyms": ["campaign vehicle", "assignment"], "related_terms": ["Affected
+      VIN"], "columns": ["FACT_FSA_VEHICLE.FSA_VEHICLE_ID"], "metrics": ["fsa_vehicle_row_count"]}, {"term":
+      "Affected VIN", "definition": "A distinct vehicle in scope of one or more campaigns. Affected VIN
+      Count counts distinct vehicles, not assignments.", "synonyms": ["affected vehicle", "affected population",
+      "recall population"], "related_terms": ["VIN Assignment", "Completion Rate"], "columns": ["FACT_FSA_VEHICLE.VEHICLE_ID",
+      "DIM_VEHICLE.VIN"], "metrics": ["affected_vin_count", "affected_vin_count_yoy", "affected_vin_count_ytd"]},
+      {"term": "Completion Status", "definition": "Where a VIN assignment stands: Open, Scheduled, In-Progress
+      or Completed (as of 2025-05-14).", "synonyms": ["status", "repair status", "FSA funnel"], "related_terms":
+      ["Outstanding Work", "Completed VIN", "Open VIN"], "columns": ["FACT_FSA_VEHICLE.COMPLETION_STATUS",
+      "FACT_FSA_VEHICLE.IS_COMPLETED", "FACT_FSA_VEHICLE.IS_OPEN", "FACT_FSA_VEHICLE.IS_SCHEDULED", "FACT_FSA_VEHICLE.IS_IN_PROGRESS"],
+      "metrics": ["completed_vin_count", "open_vin_count", "scheduled_vin_count", "in_progress_vin_count"]},
+      {"term": "Completed VIN", "definition": "A VIN assignment whose remedy has been performed (status
+      Completed).", "synonyms": ["completion", "remedied vehicle", "repaired"], "related_terms": ["Completion
+      Rate"], "columns": ["FACT_FSA_VEHICLE.IS_COMPLETED", "FACT_FSA_VEHICLE.COMPLETION_DATE_ID"], "metrics":
+      ["completed_vin_count", "completed_vin_count_yoy", "completed_vin_count_ytd"]}, {"term": "Open VIN",
+      "definition": "A VIN assignment in status ''Open'' only (not yet scheduled).", "business_rules":
+      "Open VIN Count excludes Scheduled and In-Progress; it is not ''everything not completed''.", "synonyms":
+      ["open", "open FSA volume"], "related_terms": ["Outstanding Work"], "columns": ["FACT_FSA_VEHICLE.IS_OPEN"],
+      "metrics": ["open_vin_count"]}, {"term": "Outstanding Work", "definition": "VIN assignments not
+      yet completed: Open + Scheduled + In-Progress (435,850).", "business_rules": "Say whether an answer
+      uses ''Open'' only (Open VIN Count) or all not-completed work.", "synonyms": ["outstanding completions",
+      "backlog", "remaining work", "not completed", "still open"], "related_terms": ["Open VIN", "Completion
+      Status"], "columns": ["FACT_FSA_VEHICLE.COMPLETION_STATUS"], "metrics": ["outstanding_vin_count",
+      "open_vin_count"]}, {"term": "Completion Rate", "definition": "Share of affected vehicles whose
+      remedy is complete. The model computes Completed VIN Count / Affected VIN Count, which is right
+      per campaign and inflated across campaigns.", "business_rules": "Above campaign level use completed
+      assignments / all assignments. Never average per-campaign rates.", "synonyms": ["completion %",
+      "percent complete", "remedy rate"], "related_terms": ["Completed VIN", "Affected VIN"], "columns":
+      ["FACT_FSA_VEHICLE.IS_COMPLETED", "FACT_FSA_VEHICLE.VEHICLE_ID"], "metrics": ["completion_rate",
+      "completion_rate_per_assignment", "completion_rate_yoy", "completion_rate_prior_period"]}, {"term":
+      "Completion Velocity", "definition": "Completions per period (usually per week) by completion date.",
+      "synonyms": ["velocity", "throughput", "weekly completions"], "related_terms": ["Completed VIN",
+      "Dealer Throughput"], "columns": ["FACT_FSA_VEHICLE.COMPLETION_DATE_ID"], "metrics": ["completed_vin_count"]},
+      {"term": "Dealer Throughput", "definition": "How fast dealers convert open work to completions;
+      the alternative to parts supply as the cause of a stalled campaign.", "synonyms": ["throughput",
+      "service capacity"], "related_terms": ["Completion Velocity", "Stockout Risk"], "columns": ["DIM_DEALER.SERVICE_CAPACITY_SCORE"],
+      "metrics": ["completed_vin_count", "open_vin_count"]}, {"term": "Days to Completion", "definition":
+      "Days from launch to the repair of a VIN, averaged as Avg Days to Completion (about 42 days everywhere
+      in this data).", "synonyms": ["time to complete", "cycle time"], "related_terms": ["Days Since Launch"],
+      "columns": ["FACT_FSA_VEHICLE.DAYS_TO_COMPLETION"], "metrics": ["avg_days_to_completion"]}, {"term":
+      "Days Since Launch", "definition": "Age of the campaign in days at 2025-05-14, the data''s as-of
+      date.", "synonyms": ["campaign age"], "related_terms": ["Days to Completion"], "columns": ["FACT_FSA_VEHICLE.DAYS_SINCE_LAUNCH"],
+      "metrics": ["avg_days_since_launch"]}, {"term": "Notification SLA", "definition": "Owner notification
+      within 7 days of campaign launch. Notification SLA % is the share of VIN assignments notified within
+      the window (41.7% for safety recalls).", "business_rules": "Not in the SML; compute from Notification
+      and Launched dates.", "synonyms": ["days-to-notification SLA", "notification window"], "related_terms":
+      ["Safety Critical"], "columns": ["FACT_FSA_VEHICLE.NOTIFICATION_DATE_ID", "FACT_FSA_VEHICLE.LAUNCHED_DATE_ID"],
+      "metrics": ["notification_sla_pct"]}, {"term": "Role-Played Date", "definition": "The one calendar
+      (DIM_DATE) joined six ways: Launched, Notification, Scheduled and Completion dates on VIN assignments,
+      As Of on parts requirements, Snapshot on inventory. The verb in the question picks the role (''completed''
+      -> Completion, ''launched''/''affected'' -> Launched).", "synonyms": ["launched date", "completion
+      date", "snapshot date", "as of date"], "related_terms": [], "columns": ["DIM_DATE.DATE_ID", "FACT_FSA_VEHICLE.LAUNCHED_DATE_ID",
+      "FACT_FSA_VEHICLE.COMPLETION_DATE_ID", "FACT_PART_INVENTORY_SNAPSHOT.SNAPSHOT_DATE_ID", "FACT_FSA_PART_REQUIREMENT.AS_OF_DATE_ID"],
+      "metrics": []}, {"term": "Parts Requirement", "definition": "Units of a part a campaign''s remedy
+      needs: affected vehicles x quantity per vehicle.", "synonyms": ["parts required", "parts demand"],
+      "related_terms": ["Qty per Vehicle", "FSA Parts Spend"], "columns": ["FACT_FSA_PART_REQUIREMENT.TOTAL_QTY_REQUIRED"],
+      "metrics": ["total_parts_required", "total_parts_required_prior_period"]}, {"term": "Qty per Vehicle",
+      "definition": "Units of a part one vehicle''s repair consumes.", "synonyms": ["quantity per vehicle",
+      "usage per repair"], "related_terms": ["Parts Requirement"], "columns": ["FACT_FSA_PART_REQUIREMENT.QTY_REQUIRED_PER_VEHICLE"],
+      "metrics": ["avg_qty_per_vehicle"]}, {"term": "Lead Time", "definition": "Days to obtain a part
+      from its supplier: a campaign estimate on the requirement fact and a standard value on the part.",
+      "synonyms": ["supplier lead time", "replenishment time"], "related_terms": ["Parts Requirement"],
+      "columns": ["FACT_FSA_PART_REQUIREMENT.ESTIMATED_LEAD_TIME_DAYS", "DIM_PART.STANDARD_LEAD_TIME_DAYS"],
+      "metrics": ["avg_estimated_lead_time_days"]}, {"term": "FSA Parts Spend", "definition": "Parts requirement
+      valued at unit cost. Not in the model.", "synonyms": ["parts spend", "remedy cost"], "related_terms":
+      ["Parts Requirement"], "columns": ["DIM_PART.UNIT_COST", "FACT_FSA_PART_REQUIREMENT.TOTAL_QTY_REQUIRED"],
+      "metrics": ["fsa_parts_spend"]}, {"term": "On-Hand Inventory", "definition": "Units physically in
+      dealer stock on a snapshot date; a balance.", "business_rules": "Sum within one snapshot, never
+      across snapshots.", "synonyms": ["on hand", "stock"], "related_terms": ["Days of Supply", "Allocated
+      Quantity"], "columns": ["FACT_PART_INVENTORY_SNAPSHOT.ON_HAND_QTY"], "metrics": ["on_hand_inventory",
+      "on_hand_inventory_prior_snapshot"]}, {"term": "On-Order Quantity", "definition": "Units ordered
+      from suppliers and not yet received (incoming supply); a balance.", "synonyms": ["on order", "incoming
+      shipments", "in transit"], "related_terms": ["On-Hand Inventory"], "columns": ["FACT_PART_INVENTORY_SNAPSHOT.ON_ORDER_QTY"],
+      "metrics": ["on_order_quantity"]}, {"term": "Allocated Quantity", "definition": "On-hand units committed
+      to scheduled repairs; a balance.", "synonyms": ["allocated", "committed demand", "reserved stock"],
+      "related_terms": ["On-Hand Inventory"], "columns": ["FACT_PART_INVENTORY_SNAPSHOT.ALLOCATED_QTY"],
+      "metrics": ["allocated_quantity"]}, {"term": "Days of Supply", "abbreviation": "DOS", "definition":
+      "Days the current stock of a part at a dealer covers at the current usage rate.", "business_rules":
+      "Average within one snapshot; under 7 days is stockout risk.", "synonyms": ["DOS", "stock cover"],
+      "related_terms": ["Stockout Risk"], "columns": ["FACT_PART_INVENTORY_SNAPSHOT.DAYS_OF_SUPPLY"],
+      "metrics": ["avg_days_of_supply", "avg_days_of_supply_prior_snapshot"]}, {"term": "Stockout Risk",
+      "definition": "A dealer x part position with fewer than 7 days of supply. The threshold is encoded
+      once in the model (IS_STOCKOUT_RISK).", "business_rules": "Count positions within one snapshot.",
+      "synonyms": ["at risk of stockout", "low stock", "at-risk parts"], "related_terms": ["Days of Supply"],
+      "columns": ["FACT_PART_INVENTORY_SNAPSHOT.IS_STOCKOUT_RISK", "FACT_PART_INVENTORY_SNAPSHOT.DAYS_OF_SUPPLY"],
+      "metrics": ["stockout_risk_count"]}, {"term": "Single-Sourced Part", "definition": "A part available
+      from only one supplier. Every part in this data has one supplier.", "synonyms": ["single source",
+      "sole-sourced"], "related_terms": ["Supplier Tier"], "columns": ["DIM_PART.SUPPLIER_ID"], "metrics":
+      ["supplier_count"]}, {"term": "Supplier Tier", "definition": "Position of a supplier in the supply
+      chain; tier-1 suppliers deliver directly to the OEM.", "synonyms": ["tier-1", "tier 1 supplier"],
+      "related_terms": ["On-Time Delivery Rate"], "columns": ["DIM_SUPPLIER.SUPPLIER_TIER"], "metrics":
+      []}, {"term": "On-Time Delivery Rate", "definition": "Share of a supplier''s deliveries that arrive
+      on time; a supplier attribute, not a measure.", "synonyms": ["OTD", "on-time rate", "delivery performance"],
+      "related_terms": ["Supplier Tier"], "columns": ["DIM_SUPPLIER.ON_TIME_DELIVERY_RATE"], "metrics":
+      []}, {"term": "Dealer Region", "definition": "Sales region of the repairing dealer: Midwest, Northeast,
+      South, Southeast or West.", "synonyms": ["region", "territory"], "related_terms": [], "columns":
+      ["DIM_GEOGRAPHY.REGION", "DIM_GEOGRAPHY.STATE"], "metrics": []}, {"term": "Model Line", "definition":
+      "A vehicle nameplate (Model Name) and its class; ''model lines driving recall activity'' ranks affected
+      VINs by them.", "synonyms": ["nameplate", "vehicle line", "model"], "related_terms": ["Affected
+      VIN"], "columns": ["DIM_VEHICLE_MODEL.MODEL_NAME", "DIM_VEHICLE_MODEL.VEHICLE_CLASS"], "metrics":
+      ["affected_vin_count"]}], "hierarchies": [{"name": "Calendar", "table": "DIM_DATE", "description":
+      "Year > Quarter > Month > Day, the model''s Date Hierarchy, role-played as Launched, Notification,
+      Scheduled, Completion, As Of and Snapshot dates. Quarter and Month are keyed with YEAR.", "levels":
+      [{"name": "Year", "column": "YEAR"}, {"name": "Quarter", "column": "QUARTER"}, {"name": "Month",
+      "column": "MONTH"}, {"name": "Day", "column": "DATE_ID"}]}, {"name": "Calendar Week", "table": "DIM_DATE",
+      "description": "Year > Week > Day, the model''s Date Weekly Hierarchy (Week keyed on YEAR + WEEK_OF_YEAR),
+      used for weekly completion velocity.", "levels": [{"name": "Year", "column": "YEAR"}, {"name": "Week",
+      "column": "WEEK_OF_YEAR"}, {"name": "Day", "column": "DATE_ID"}]}, {"name": "Dealer Geography",
+      "table": "DIM_DEALER", "description": "Region > State > Dealer across DIM_GEOGRAPHY and DIM_DEALER
+      (a hidden Geography Key level sits between State and Dealer). County and Zip are State attributes.",
+      "levels": [{"name": "Region", "column": "DIM_GEOGRAPHY.REGION"}, {"name": "State", "column": "DIM_GEOGRAPHY.STATE"},
+      {"name": "Dealer", "column": "DIM_DEALER.DEALER_ID"}]}, {"name": "FSA Campaign", "table": "DIM_FSA_CAMPAIGN",
+      "description": "FSA Type > Campaign Code across DIM_FSA_TYPE and DIM_FSA_CAMPAIGN.", "levels": [{"name":
+      "FSA Type", "column": "DIM_FSA_TYPE.FSA_TYPE_NAME"}, {"name": "Campaign", "column": "DIM_FSA_CAMPAIGN.FSA_CAMPAIGN_ID"}]},
+      {"name": "Part", "table": "DIM_PART", "description": "Part Category > Part Name; Supplier is reached
+      from Part Name through the embedded relationship.", "levels": [{"name": "Part Category", "column":
+      "PART_CATEGORY"}, {"name": "Part", "column": "PART_ID"}]}, {"name": "Supplier", "table": "DIM_SUPPLIER",
+      "description": "Supplier Country > Supplier Name.", "levels": [{"name": "Supplier Country", "column":
+      "SUPPLIER_COUNTRY"}, {"name": "Supplier", "column": "SUPPLIER_ID"}]}, {"name": "Vehicle", "table":
+      "DIM_VEHICLE", "description": "Vehicle Class > Model Name > Model Year > VIN across DIM_VEHICLE_MODEL
+      and DIM_VEHICLE.", "levels": [{"name": "Vehicle Class", "column": "DIM_VEHICLE_MODEL.VEHICLE_CLASS"},
+      {"name": "Model", "column": "DIM_VEHICLE_MODEL.MODEL_ID"}, {"name": "Model Year", "column": "DIM_VEHICLE.MODEL_YEAR"},
+      {"name": "VIN", "column": "DIM_VEHICLE.VEHICLE_ID"}]}], "nlqs": [{"id": "NLQ1", "question": "How
+      many vehicles are affected by FSA-24-007, and where are they?", "intent": "Size one campaign''s
+      affected population and show where it sits by region, state and dealer.", "metrics": ["affected_vin_count"],
+      "dimensions": ["DIM_GEOGRAPHY.REGION", "DIM_GEOGRAPHY.STATE", "DIM_DEALER.DEALER_NAME"], "filters":
+      ["DIM_FSA_CAMPAIGN.CAMPAIGN_CODE = ''24T-007''"], "time_resolution": "none (current state as of
+      2025-05-14)", "answer_summary": "No ''FSA-24-007'' code exists; 24T-007 (the TSB) is meant. 49,629
+      affected VINs: Midwest 11,223, Southeast 10,903, Northeast 10,217, West 9,270, South 8,016; top
+      states CA 5,014, TX 4,950, FL 3,794.", "smoke_test": "nlq_smoke_tests.sql#NLQ 1", "provenance":
+      "original", "verified": {"by": "atscale_model", "date": "2026-11-26"}}, {"id": "NLQ2", "question":
+      "What''s our overall completion rate by campaign? By dealer region?", "intent": "Compare completion
+      progress across campaigns, then regions.", "metrics": ["completion_rate", "completion_rate_per_assignment"],
+      "dimensions": ["DIM_FSA_CAMPAIGN.CAMPAIGN_CODE", "DIM_GEOGRAPHY.REGION"], "filters": [], "time_resolution":
+      "cumulative to 2025-05-14", "answer_summary": "By campaign 15.4% (25R-010) to 66.1% (23S-001). By
+      region the model says 81.2% to 81.7%, inflated by the distinct-vehicle denominator; per assignment
+      it is 43.3% to 43.6%, essentially flat.", "smoke_test": "nlq_smoke_tests.sql#NLQ 2", "provenance":
+      "original", "verified": {"by": "atscale_model", "date": "2026-11-26"}}, {"id": "NLQ3", "question":
+      "Which campaigns are stalled - and is it parts supply or dealer throughput?", "intent": "Find campaigns
+      with large open backlogs and check whether their parts are short.", "metrics": ["open_vin_count",
+      "avg_days_of_supply", "stockout_risk_count"], "dimensions": ["DIM_FSA_CAMPAIGN.CAMPAIGN_CODE", "DIM_PART.PART_NAME"],
+      "filters": ["FACT_PART_INVENTORY_SNAPSHOT snapshot = 2025-05-01"], "time_resolution": "latest snapshot
+      2025-05-01 for inventory; cumulative for open VINs", "answer_summary": "Largest open backlogs: 25R-010
+      38,462, 25S-009 36,597, 24S-004 34,504. Inventory has no campaign key, so in AtScale days of supply
+      (30.5) and stockout risk (517) repeat on every campaign; through parts, the stocked at-risk parts
+      belong to 25S-009 (struts, 187), 24S-008 (catalytic converters, 174) and 25R-010 (AC compressors,
+      156).", "smoke_test": "nlq_smoke_tests.sql#NLQ 3", "provenance": "original", "verified": {"by":
+      "atscale_model", "date": "2026-11-26"}}, {"id": "NLQ4", "question": "What''s the time from campaign
+      launch to first completion at each dealer region?", "intent": "Compare how quickly regions start
+      and finish repairs after launch.", "metrics": ["avg_days_to_completion"], "dimensions": ["DIM_GEOGRAPHY.REGION",
+      "DIM_FSA_CAMPAIGN.CAMPAIGN_CODE"], "filters": [], "time_resolution": "anchored to Launched Date",
+      "answer_summary": "Avg Days to Completion is about 42 days in every region (41.94 to 42.03) and
+      campaign; time to first completion is not a model measure.", "smoke_test": "nlq_smoke_tests.sql#NLQ
+      4", "provenance": "original", "verified": {"by": "atscale_model", "date": "2026-11-26"}}, {"id":
+      "NLQ5", "question": "Show me weekly completion velocity for the last 12 weeks per campaign.", "intent":
+      "See the weekly completion trend per campaign on the Completion Date calendar.", "metrics": ["completed_vin_count"],
+      "dimensions": ["DIM_DATE.WEEK_OF_YEAR", "DIM_FSA_CAMPAIGN.CAMPAIGN_CODE"], "filters": [], "time_resolution":
+      "Completion Date, 2025-02-20 to 2025-05-14 (weeks 8-19 of 2025)", "answer_summary": "Only 25R-010
+      completes work in the window: about 150 to 2,000 a week from week 8, peaking near 2,000 in weeks
+      11-13, tapering to 142 in week 16, then none.", "smoke_test": "nlq_smoke_tests.sql#NLQ 5", "provenance":
+      "original", "verified": {"by": "atscale_model", "date": "2026-11-26"}}, {"id": "NLQ6", "question":
+      "Which 10 dealers have the most outstanding completions across all active campaigns?", "intent":
+      "Rank dealers by remaining work to target intervention.", "metrics": ["open_vin_count", "outstanding_vin_count"],
+      "dimensions": ["DIM_DEALER.DEALER_NAME"], "filters": ["DIM_FSA_CAMPAIGN.STATUS = ''Active''"], "time_resolution":
+      "cumulative to 2025-05-14", "answer_summary": "Top 10 dealers by Open VIN Count (status ''Open''
+      only) or by all not-completed work. Not verified: Dealer Name and Campaign Status are not visible
+      on demo2; by state, CA (25,173 open) and TX (24,222) lead.", "smoke_test": "nlq_smoke_tests.sql#NLQ
+      6", "provenance": "original", "verified": {"by": "not_run", "date": "2026-11-26"}}, {"id": "NLQ7",
+      "question": "For safety-critical campaigns, what''s our days-to-notification SLA performance?",
+      "intent": "Check whether owners of safety-critical vehicles were notified within 7 days of launch.",
+      "metrics": ["notification_sla_pct", "fsa_vehicle_row_count"], "dimensions": ["DIM_FSA_CAMPAIGN.CAMPAIGN_CODE"],
+      "filters": ["DIM_FSA_CAMPAIGN.SAFETY_CRITICAL = TRUE"], "time_resolution": "anchored to Launched
+      Date, window 7 days after launch", "answer_summary": "Not a model metric. Using Safety Recall as
+      the proxy: 41.7% of assignments notified within 7 days (41.4% to 42.1% per campaign); notifications
+      spread evenly from 3 to 14 days after launch.", "smoke_test": "nlq_smoke_tests.sql#NLQ 7", "provenance":
+      "original", "verified": {"by": "atscale_model", "date": "2026-11-26"}}, {"id": "NLQ8", "question":
+      "How does completion rate compare between safety recalls and customer satisfaction programs?", "intent":
+      "Compare completion across FSA types.", "metrics": ["completion_rate", "completion_rate_per_assignment"],
+      "dimensions": ["DIM_FSA_TYPE.FSA_TYPE_NAME"], "filters": [], "time_resolution": "cumulative to 2025-05-14",
+      "answer_summary": "Per assignment: Safety Recall 50.0%, Customer Satisfaction Program 24.1%, TSB
+      18.7%. The model''s Completion Rate shows 76.6% / 25.1% / 18.7% (safety recall inflated by vehicles
+      in several recalls).", "smoke_test": "nlq_smoke_tests.sql#NLQ 8", "provenance": "original", "verified":
+      {"by": "atscale_model", "date": "2026-11-26"}}, {"id": "NLQ9", "question": "What parts do we need
+      over the next 30 days across all open FSAs?", "intent": "Size near-term parts demand by category
+      and part.", "metrics": ["total_parts_required"], "dimensions": ["DIM_PART.PART_CATEGORY", "DIM_PART.PART_NAME"],
+      "filters": ["DIM_FSA_CAMPAIGN.STATUS = ''Active''"], "time_resolution": "As Of Date next 30 days
+      after 2025-05-14: no rows (requirements are dated at launch)", "answer_summary": "Forward-looking
+      demand is not in the data. Total requirement of all campaigns: 973,244 units; Strut Assembly Front
+      156,790, Door Latch 121,216, Fuel Pump Assembly 120,224 lead.", "smoke_test": "nlq_smoke_tests.sql#NLQ
+      9", "provenance": "original", "verified": {"by": "atscale_model", "date": "2026-11-26"}}, {"id":
+      "NLQ10", "question": "Which parts are at risk of stockout given current dealer inventory and incoming
+      shipments?", "intent": "List parts with dealer positions under 7 days of supply, with incoming supply.",
+      "metrics": ["stockout_risk_count", "avg_days_of_supply", "on_hand_inventory", "on_order_quantity",
+      "allocated_quantity"], "dimensions": ["DIM_PART.PART_NAME"], "filters": ["snapshot = 2025-05-01"],
+      "time_resolution": "latest Snapshot Date 2025-05-01", "answer_summary": "Three parts are stocked:
+      Strut Assembly Front 187 at-risk positions (28.9 days), Catalytic Converter 174 (30.8), AC Compressor
+      156 (31.9); 517 in total.", "smoke_test": "nlq_smoke_tests.sql#NLQ 10", "provenance": "original",
+      "verified": {"by": "atscale_model", "date": "2026-11-26"}}, {"id": "NLQ11", "question": "What''s
+      our days-of-supply by part category in each region?", "intent": "Compare stock cover across categories
+      and regions.", "metrics": ["avg_days_of_supply"], "dimensions": ["DIM_PART.PART_CATEGORY", "DIM_GEOGRAPHY.REGION"],
+      "filters": ["snapshot = 2025-05-01"], "time_resolution": "latest Snapshot Date 2025-05-01", "answer_summary":
+      "15 cells (Suspension, Exhaust, HVAC x 5 regions); lowest Suspension / Midwest 25.6 days, highest
+      HVAC / South 34.9.", "smoke_test": "nlq_smoke_tests.sql#NLQ 11", "provenance": "original", "verified":
+      {"by": "atscale_model", "date": "2026-11-26"}}, {"id": "NLQ12", "question": "Which tier-1 suppliers
+      are bottlenecks for our active FSAs?", "intent": "Rank tier-1 suppliers by the parts volume active
+      campaigns depend on.", "metrics": ["total_parts_required"], "dimensions": ["DIM_SUPPLIER.SUPPLIER_COUNTRY",
+      "DIM_SUPPLIER.SUPPLIER_NAME"], "filters": ["DIM_SUPPLIER.SUPPLIER_TIER = tier 1", "DIM_FSA_CAMPAIGN.STATUS
+      = ''Active''"], "time_resolution": "As Of Date, cumulative", "answer_summary": "Without tier or
+      status filters (not visible on demo2): Helix Components (Japan) 216,952, Yardline Industries (Mexico)
+      170,148, Talon Industries (Canada) 156,790 lead nine suppliers.", "smoke_test": "nlq_smoke_tests.sql#NLQ
+      12", "provenance": "original", "verified": {"by": "atscale_model", "date": "2026-11-26"}}, {"id":
+      "NLQ13", "question": "Compare on-time delivery rates across our top suppliers.", "intent": "Rank
+      the main suppliers by on-time delivery.", "metrics": [], "dimensions": ["DIM_SUPPLIER.SUPPLIER_NAME",
+      "DIM_SUPPLIER.ON_TIME_DELIVERY_RATE"], "filters": [], "time_resolution": "static attribute", "answer_summary":
+      "On Time Delivery Rate per supplier for the top 5 by parts required (Helix Components, Yardline
+      Industries, Talon Industries, Whetstone Engineering, Cordillera / Pinnacle). Not verified: the attribute
+      is not visible on demo2.", "smoke_test": "nlq_smoke_tests.sql#NLQ 13", "provenance": "original",
+      "verified": {"by": "not_run", "date": "2026-11-26"}}, {"id": "NLQ14", "question": "Which parts are
+      single-sourced and tied to safety-critical campaigns?", "intent": "Find supply-concentration risk
+      on safety work.", "metrics": ["supplier_count", "total_parts_required"], "dimensions": ["DIM_PART.PART_NAME",
+      "DIM_SUPPLIER.SUPPLIER_NAME"], "filters": ["DIM_FSA_CAMPAIGN.SAFETY_CRITICAL = TRUE"], "time_resolution":
+      "cumulative", "answer_summary": "All seven safety-recall parts have one supplier (every part does):
+      Strut Assembly Front (Talon Industries) 156,790 ... Catalytic Converter (Yardline Industries) 84,762.
+      Helix Components alone supplies both the fuel pump and the airbag inflator.", "smoke_test": "nlq_smoke_tests.sql#NLQ
+      14", "provenance": "original", "verified": {"by": "atscale_model", "date": "2026-11-26"}}, {"id":
+      "NLQ15", "question": "What''s our total open-FSA volume and how does it trend over time?", "intent":
+      "See open backlog by when campaigns launched.", "metrics": ["open_vin_count"], "dimensions": ["DIM_DATE.YEAR",
+      "DIM_DATE.QUARTER"], "filters": [], "time_resolution": "Launched Date (year > quarter)", "answer_summary":
+      "244,646 open VINs; by launch quarter from 12,147 (2022 Q4) to 38,462 (2025 Q1): newer campaigns
+      carry more open work. Status is a single as-of, so this is not a backlog history.", "smoke_test":
+      "nlq_smoke_tests.sql#NLQ 15", "provenance": "original", "verified": {"by": "atscale_model", "date":
+      "2026-11-26"}}, {"id": "NLQ16", "question": "Compare this quarter''s FSA-driven parts spend to prior
+      quarters.", "intent": "Track parts spend by quarter.", "metrics": ["fsa_parts_spend", "total_parts_required",
+      "total_parts_required_prior_period"], "dimensions": ["DIM_DATE.YEAR", "DIM_DATE.QUARTER"], "filters":
+      [], "time_resolution": "As Of Date; this quarter = 2025 Q2", "answer_summary": "Spend is not in
+      the model. Total Parts Required by As Of quarter: 2024 Q4 156,790, 2025 Q1 72,424, 2025 Q2 none.
+      The Prior Period calc returned non-adjacent values on demo2.", "smoke_test": "nlq_smoke_tests.sql#NLQ
+      16", "provenance": "original", "verified": {"by": "atscale_model", "date": "2026-11-26"}}, {"id":
+      "NLQ17", "question": "Which model lines are driving the most recall activity?", "intent": "Rank
+      model lines by vehicles under safety recall.", "metrics": ["affected_vin_count"], "dimensions":
+      ["DIM_VEHICLE_MODEL.VEHICLE_CLASS", "DIM_VEHICLE_MODEL.MODEL_NAME"], "filters": ["DIM_FSA_TYPE.FSA_TYPE_NAME
+      = ''Safety Recall''"], "time_resolution": "Launched Date, all years", "answer_summary": "Sedan /
+      Bolt 86,076, SUV / Helios 70,174, SUV / Comet 61,347, Sedan / Aurora 49,669 lead; Truck / Pioneer
+      9,551 is last.", "smoke_test": "nlq_smoke_tests.sql#NLQ 17", "provenance": "original", "verified":
+      {"by": "atscale_model", "date": "2026-11-26"}}, {"id": "NLQ18", "question": "For each campaign launched
+      last year, what percent of affected vehicles have we completed as of today, and how does that compare
+      to the same window last year?", "intent": "Judge whether last year''s campaigns are progressing
+      faster than the year before''s.", "metrics": ["completion_rate", "completion_rate_yoy"], "dimensions":
+      ["DIM_FSA_CAMPAIGN.CAMPAIGN_CODE"], "filters": ["Launched year = 2024"], "time_resolution": "Launched
+      2024-01-01 to 2024-12-31; completed to 2025-05-14", "answer_summary": "2024 launches: 24S-005 60.0%,
+      24S-008 41.0%, 24R-006 32.4%, 25S-009 23.9%, 24T-007 18.7%. The model''s Completion Rate YoY shifts
+      on Completion Date and returns 1.0 or null, so the same-window comparison needs the raw query.",
+      "smoke_test": "nlq_smoke_tests.sql#NLQ 18", "provenance": "original", "verified": {"by": "atscale_model",
+      "date": "2026-11-26"}}, {"id": "NLQ19", "question": "Of vehicles affected by safety-critical campaigns
+      launched 90+ days ago and still open, where are they concentrated by dealer region and what''s the
+      parts stockout situation there?", "intent": "Locate aged safety backlog and the parts risk in the
+      same regions.", "metrics": ["open_vin_count", "outstanding_vin_count", "stockout_risk_count", "avg_days_of_supply"],
+      "dimensions": ["DIM_GEOGRAPHY.REGION"], "filters": ["DIM_FSA_CAMPAIGN.SAFETY_CRITICAL = TRUE", "launched
+      on or before 2025-02-13"], "time_resolution": "Launched <= 2025-02-13; Snapshot 2025-05-01", "answer_summary":
+      "156,658 open safety-recall VINs: Midwest 35,184, Southeast 34,739, Northeast 32,056, West 29,268,
+      South 25,411. Stockout risk: West 119, Midwest 116, Southeast 101, Northeast 101, South 80; Midwest
+      has the lowest days of supply (28.8).", "smoke_test": "nlq_smoke_tests.sql#NLQ 19", "provenance":
+      "original", "verified": {"by": "atscale_model", "date": "2026-11-26"}}, {"id": "NLQ20", "question":
+      "Which suppliers are tied to those at-risk parts?", "intent": "Follow at-risk parts to their suppliers.",
+      "metrics": ["stockout_risk_count", "avg_days_of_supply"], "dimensions": ["DIM_SUPPLIER.SUPPLIER_NAME",
+      "DIM_SUPPLIER.SUPPLIER_COUNTRY"], "filters": ["snapshot = 2025-05-01"], "time_resolution": "latest
+      Snapshot Date 2025-05-01", "answer_summary": "Talon Industries (Canada) 187, Yardline Industries
+      (Mexico) 174, Vector Co. (USA) 156 at-risk positions.", "smoke_test": "nlq_smoke_tests.sql#NLQ 20",
+      "provenance": "original", "verified": {"by": "atscale_model", "date": "2026-11-26"}}, {"id": "NLQ21",
+      "question": "How does this year''s completion rate compare to last year''s?", "intent": "Year-over-year
+      completion performance.", "metrics": ["completion_rate", "completion_rate_yoy", "completed_vin_count",
+      "completed_vin_count_yoy"], "dimensions": ["DIM_DATE.YEAR"], "filters": [], "time_resolution": "Completion
+      Date; this year = 2025 to 2025-05-14, last year = 2024", "answer_summary": "The model''s answer
+      (Completion Rate 1.010 in 2025 vs 1.095 in 2024) is not a real rate. Completions: 172,577 in 2024
+      vs 27,234 in 2025 to mid-May.", "smoke_test": "nlq_smoke_tests.sql#NLQ 21", "provenance": "original",
+      "verified": {"by": "atscale_model", "date": "2026-11-26"}}], "metadata_source": "metadata/catalog.yaml"}'

@@ -1,0 +1,2065 @@
+# dbt sources for auto_fsa, rendered from metadata/catalog.yaml.
+# Copy into a dbt project's models/ directory. Requires dbt >= 1.8 (data_tests).
+# Metrics, glossary and NLQs are not dbt source properties: see catalog.yaml / OSI.
+version: 2
+sources:
+- name: auto_fsa
+  description: 'Synthetic field service action (FSA) data for a fictional automotive OEM: ten campaigns
+    (safety recalls, customer satisfaction programs and a technical service bulletin) launched from December
+    2022 to February 2025, 770,559 VIN assignments over 410,950 vehicles, the parts each remedy needs,
+    and monthly dealer parts inventory snapshots. Three facts (VIN assignments, part requirements, inventory
+    snapshots) share dealer, campaign, part, supplier, vehicle and a calendar role-played six ways. It
+    answers how many vehicles each campaign affects and where, how fast dealers complete repairs, whether
+    owners were notified on time, which parts and suppliers constrain completion, and which model lines
+    drive recall activity. The data lives in Snowflake (SE_DEMO_LIBRARY.AUTO_FSA) behind an AtScale SML
+    model; this catalog was backfilled on 2026-11-26 from that model, the SE''s NLQ docs and talk track,
+    and answers from the deployed model, without access to the data. The SML carries no descriptions,
+    so every description here was written after the fact.'
+  database: SE_DEMO_LIBRARY
+  schema: AUTO_FSA
+  meta:
+    title: Automotive Field Service Action Execution and Parts Supply
+    domain: Automotive Manufacturing
+    warehouse: snowflake
+    currency: USD
+    window:
+      start: '2022-12-15'
+      end: '2025-05-14'
+      grain: day
+      current_period: '2025-05-14'
+    synthetic: true
+    agent_context:
+      current_period: '2025-05-14'
+      default_time_column: FACT_FSA_VEHICLE.LAUNCHED_DATE_ID
+      instructions:
+      - Resolve 'today', 'now', 'current' and 'as of today' against 2025-05-14 (the as-of date implied
+        by DAYS_SINCE_LAUNCH), not today's date. 'Last year' = 2024, 'this year' = 2025 to 2025-05-14.
+      - For inventory questions use the latest snapshot, 2025-05-01, unless a date is given; snapshots
+        are monthly on the 1st.
+      - 'Pick the date role from the verb: launched / affected -> LAUNCHED_DATE_ID; notified -> NOTIFICATION_DATE_ID;
+        scheduled -> SCHEDULED_DATE_ID; completed / velocity -> COMPLETION_DATE_ID; parts required ->
+        AS_OF_DATE_ID; inventory -> SNAPSHOT_DATE_ID. All join DIM_DATE.DATE_ID.'
+      - Affected VIN Count is COUNT(DISTINCT VEHICLE_ID); for total VIN assignments use COUNT(FSA_VEHICLE_ID)
+        (FSA Vehicle Row Count).
+      - Above campaign level, compute completion rate as completed assignments / all assignments (SUM(IS_COMPLETED)
+        / COUNT(FSA_VEHICLE_ID)) and say so; the model's Completion Rate is valid per campaign only.
+      - '''Open'' in the model means COMPLETION_STATUS = ''Open'' only. For ''outstanding'', ''remaining''
+        or ''not completed'' include Scheduled and In-Progress, and state which definition the answer
+        uses.'
+      - Sum ON_HAND_QTY, ON_ORDER_QTY, ALLOCATED_QTY and IS_STOCKOUT_RISK within one snapshot date only;
+        average DAYS_OF_SUPPLY within one snapshot.
+      - Stockout risk = DAYS_OF_SUPPLY < 7 (IS_STOCKOUT_RISK = 1); Stockout Risk Count counts dealer x
+        part positions, not units.
+      - Reach suppliers through DIM_PART.SUPPLIER_ID; no fact joins DIM_SUPPLIER directly.
+      - Campaign codes look like '24T-007'. Map 'FSA-24-007' and similar to the code with the same year
+        digits and sequence (24T-007).
+      - Safety-critical = DIM_FSA_CAMPAIGN.SAFETY_CRITICAL = TRUE; if unavailable, say you used FSA_TYPE_NAME
+        = 'Safety Recall' as a proxy.
+      - Notification SLA = notification within 7 days of launch; compute it from NOTIFICATION_DATE_ID
+        and LAUNCHED_DATE_ID via DIM_DATE (no model metric exists).
+      - 'Treat ON_TIME_DELIVERY_RATE and UNIT_COST as attributes: rank or filter by them, multiply UNIT_COST
+        by quantities, never sum them.'
+      pitfalls:
+      - Summing Completed VIN Count and dividing by Affected VIN Count across several campaigns gives
+        81.4% overall, nearly double the real 43.4%. Use COUNT(FSA_VEHICLE_ID) as the denominator above
+        campaign level.
+      - Slicing Completion Rate by Completion Date returns about 100% or more, because only completed
+        vehicles have a completion date. Filter or group completion-rate questions by Launched Date or
+        campaign instead.
+      - Summing ON_HAND_QTY with no snapshot filter adds 29 monthly balances (2,111,259 instead of 66,554).
+        Filter to one SNAPSHOT_DATE_ID first.
+      - Joining inventory to campaigns through PART_ID and then summing per campaign double counts stock
+        shared by campaigns that use the same part. Report inventory per part or dealer, and use the campaign
+        link only to pick which parts to show.
+      - 'In AtScale, inventory metrics sliced by campaign repeat the overall total on every campaign row
+        (unrelated dimensions: repeat). Slice inventory by part, supplier, dealer, region or snapshot
+        date instead.'
+      - Asking for parts needed 'over the next 30 days' returns nothing, because requirements are dated
+        at campaign launch. Answer with the total requirement and say that forward-dated demand is not
+        in the data.
+      - Filtering CAMPAIGN_CODE = 'FSA-24-007' returns zero rows. Use the stored code format, here '24T-007'.
+      - Reading Open VIN Count as all outstanding work misses 191,204 Scheduled and In-Progress assignments.
+        Add them when the question means 'not completed'.
+      - Assuming the code year is the launch year misplaces campaigns (24S-004 launched in 2023, 25S-009
+        in 2024). Filter launch periods with LAUNCHED_DATE_ID.
+    metadata_source: metadata/catalog.yaml
+  tables:
+  - name: DIM_DATE
+    description: 'Calendar dimension with one row per day, keyed by DATE_ID. It is role-played six ways
+      in the semantic model: Launched, Notification, Scheduled and Completion dates on the FSA vehicle
+      fact, As Of date on the parts requirement fact and Snapshot date on the inventory fact. Calendar
+      values seen through the model run from 2022-11-15 into 2025.'
+    meta:
+      label: Date
+      role: dimension
+      scd_type: 0
+      grain: one row per calendar day
+      business_purpose: Lets every question say when something happened (launched, notified, scheduled,
+        completed, required, counted) and roll it up by year, quarter, month or week.
+      synonyms:
+      - calendar
+      - date dimension
+      - time
+      natural_key:
+      - DATE_ID
+      time_column: CALENDAR_DATE
+      refresh_cadence: static synthetic demo data
+      lineage:
+        source_file: Snowflake SE_DEMO_LIBRARY.AUTO_FSA.DIM_DATE (no CSV in this bundle); SML dataset
+          datasets/DIM_DATE.yml in the auto_fsa repo
+        generator: not in this bundle (the demo data generator was not shared with the SML repo)
+        method: 'Synthetic demo data for a fictional automotive OEM, loaded before the SML model was built.
+          Columns and types come from the SML dataset; values quoted here come from the deployed AtScale
+          model on demo2 (2026-11-26). Description written after the fact (2026-11-26 backfill): the SML
+          carries no descriptions, so it was written from the SML definition, the SE''s talk track and
+          NLQ docs, and answers from the deployed AtScale model on demo2.'
+      known_limitations:
+      - No declared primary key (the SML records none); the key named in natural_key has not been verified
+        unique.
+      - 'Row count unknown: no data or profile was available to this backfill.'
+      - The DATE_ID format (e.g. YYYYMMDD) is not documented; always join on it rather than parsing it.
+      example_questions:
+      - Show weekly completions for the last 12 weeks.
+      - Trend open VINs by launched quarter.
+      tags:
+      - calendar
+      - role-played
+    columns:
+    - name: DATE_ID
+      description: Surrogate key of the calendar day; every *_DATE_ID column on the three facts joins
+        to it (Launched, Notification, Scheduled, Completion, As Of and Snapshot roles). Its format is
+        not documented, so join on it and filter on CALENDAR_DATE or YEAR / QUARTER / MONTH / WEEK_OF_YEAR.
+      data_type: NUMBER(38,0)
+      meta:
+        label: Date ID
+        logical_type: identifier
+        semantic_role: key
+        classification:
+          pii: none
+          sensitivity: internal
+        hierarchy:
+          name: Calendar
+          level: Day
+      data_tests:
+      - not_null
+      - unique
+    - name: CALENDAR_DATE
+      description: The calendar day the row represents, used as the Day level name in every role-played
+        date hierarchy. demo2 shows it as a timestamp at midnight (e.g. 2025-05-01 00:00:00), so cast
+        to DATE before comparing with date literals.
+      data_type: TIMESTAMP_NTZ(9)
+      meta:
+        label: Calendar Date
+        logical_type: date
+        semantic_role: time
+        classification:
+          pii: none
+          sensitivity: internal
+        hierarchy:
+          name: Calendar
+          level: Day
+        example_values:
+        - '2022-11-15'
+        - '2025-05-01'
+        values_complete: false
+      data_tests:
+      - not_null
+      - unique
+    - name: YEAR
+      description: Calendar year of the day (e.g. 2024), the top level of the Calendar and Calendar Week
+        hierarchies. Facts in this demo fall in 2022 to 2025.
+      data_type: NUMBER(38,0)
+      meta:
+        label: Year
+        logical_type: integer
+        semantic_role: attribute
+        classification:
+          pii: none
+          sensitivity: internal
+        hierarchy:
+          name: Calendar
+          level: Year
+        example_values:
+        - 2022
+        - 2023
+        - 2024
+        - 2025
+        values_complete: false
+    - name: QUARTER
+      description: Calendar quarter number 1 to 4 within YEAR; the model keys the Quarter level on YEAR
+        + QUARTER, so always pair it with YEAR.
+      data_type: NUMBER(38,0)
+      meta:
+        label: Quarter
+        logical_type: integer
+        semantic_role: attribute
+        classification:
+          pii: none
+          sensitivity: internal
+        range:
+          min: 1
+          max: 4
+        hierarchy:
+          name: Calendar
+          level: Quarter
+    - name: MONTH
+      description: Calendar month number 1 to 12 within YEAR; the model keys the Month level on YEAR +
+        MONTH and shows the number as the name.
+      data_type: NUMBER(38,0)
+      meta:
+        label: Month
+        logical_type: integer
+        semantic_role: attribute
+        classification:
+          pii: none
+          sensitivity: internal
+        range:
+          min: 1
+          max: 12
+        hierarchy:
+          name: Calendar
+          level: Month
+    - name: WEEK_OF_YEAR
+      description: Week number within YEAR, the Week level of the Calendar Week hierarchy (keyed on YEAR
+        + WEEK_OF_YEAR). The week-numbering convention (ISO or not) is not documented.
+      data_type: NUMBER(38,0)
+      meta:
+        label: Week of Year
+        logical_type: integer
+        semantic_role: attribute
+        classification:
+          pii: none
+          sensitivity: internal
+        range:
+          min: 1
+          max: 53
+        hierarchy:
+          name: Calendar Week
+          level: Week
+    - name: DAY_OF_WEEK
+      description: Name or label of the weekday for the day, exposed in the model as a Day attribute.
+        The stored format (e.g. 'Monday' or 'Mon') is not documented; check before filtering.
+      data_type: VARCHAR(16777216)
+      meta:
+        label: Day of Week
+        logical_type: text
+        semantic_role: attribute
+        classification:
+          pii: none
+          sensitivity: internal
+    - name: IS_WEEKEND
+      description: TRUE when the day falls on a weekend, exposed in the model as a Day attribute for weekday/weekend
+        splits.
+      data_type: BOOLEAN
+      meta:
+        label: Is Weekend
+        logical_type: boolean
+        semantic_role: flag
+        classification:
+          pii: none
+          sensitivity: internal
+  - name: DIM_GEOGRAPHY
+    description: 'US geography of dealer locations: zip, county, state and sales region, keyed by GEOGRAPHY_ID.
+      It is snowflaked under the Dealer dimension (DIM_DEALER.GEOGRAPHY_ID) and supplies the Region >
+      State levels of the Dealer Geography hierarchy.'
+    meta:
+      label: Geography
+      role: dimension
+      scd_type: 1
+      grain: one row per geography (zip code area)
+      business_purpose: Rolls dealers up to state and region so FSA execution and parts supply can be
+        compared geographically.
+      synonyms:
+      - dealer geography
+      - location
+      - territory
+      natural_key:
+      - GEOGRAPHY_ID
+      refresh_cadence: static synthetic demo data
+      lineage:
+        source_file: Snowflake SE_DEMO_LIBRARY.AUTO_FSA.DIM_GEOGRAPHY (no CSV in this bundle); SML dataset
+          datasets/DIM_GEOGRAPHY.yml in the auto_fsa repo
+        generator: not in this bundle (the demo data generator was not shared with the SML repo)
+        method: 'Synthetic demo data for a fictional automotive OEM, loaded before the SML model was built.
+          Columns and types come from the SML dataset; values quoted here come from the deployed AtScale
+          model on demo2 (2026-11-26). Description written after the fact (2026-11-26 backfill): the SML
+          carries no descriptions, so it was written from the SML definition, the SE''s talk track and
+          NLQ docs, and answers from the deployed AtScale model on demo2.'
+      known_limitations:
+      - No declared primary key (the SML records none); the key named in natural_key has not been verified
+        unique.
+      - 'Row count unknown: no data or profile was available to this backfill.'
+      - In the model, County and Zip are keyed on STATE, so they do not slice facts below state level.
+      example_questions:
+      - Where are the vehicles affected by 24T-007 by region and state?
+      tags:
+      - geography
+    columns:
+    - name: GEOGRAPHY_ID
+      description: Surrogate key of the geography row; DIM_DEALER.GEOGRAPHY_ID joins to it. Hidden in
+        the model (Geography Key level).
+      data_type: NUMBER(38,0)
+      meta:
+        label: Geography ID
+        logical_type: identifier
+        semantic_role: key
+        classification:
+          pii: none
+          sensitivity: internal
+      data_tests:
+      - not_null
+      - unique
+    - name: ZIP
+      description: US zip code of the geography, stored as text to keep leading zeros. Exposed as a State
+        attribute in the model, keyed on STATE, so it labels but does not slice below state.
+      data_type: VARCHAR(16777216)
+      meta:
+        label: Zip
+        logical_type: text
+        semantic_role: attribute
+        classification:
+          pii: indirect
+          sensitivity: internal
+    - name: COUNTY
+      description: County name of the geography. Exposed as a State attribute in the model, keyed on STATE,
+        so it labels but does not slice below state.
+      data_type: VARCHAR(16777216)
+      meta:
+        label: County
+        logical_type: text
+        semantic_role: attribute
+        classification:
+          pii: none
+          sensitivity: internal
+    - name: STATE
+      description: Two-letter US state code of the dealer location (e.g. CA, TX, FL), the State level
+        of the Dealer Geography hierarchy. demo2 returns 25 states with FSA work.
+      data_type: VARCHAR(16777216)
+      meta:
+        label: State
+        logical_type: category
+        semantic_role: attribute
+        classification:
+          pii: none
+          sensitivity: internal
+        hierarchy:
+          name: Dealer Geography
+          level: State
+        example_values:
+        - CA
+        - TX
+        - FL
+        - NY
+        - PA
+        - IL
+        - OH
+        - GA
+        - NC
+        - MI
+        values_complete: false
+    - name: REGION
+      description: 'Dealer sales region, the top level of the Dealer Geography hierarchy. Five regions:
+        Midwest, Northeast, South, Southeast, West (the talk track''s four-region list omits Southeast).'
+      data_type: VARCHAR(16777216)
+      meta:
+        label: Region
+        logical_type: category
+        semantic_role: attribute
+        classification:
+          pii: none
+          sensitivity: internal
+        glossary_terms:
+        - Dealer Region
+        allowed_values:
+        - value: Midwest
+          meaning: Midwest region (e.g. IL, OH, MI, IN, WI, MO, MN)
+        - value: Northeast
+          meaning: Northeast region (e.g. NY, PA, NJ, MA, MD)
+        - value: South
+          meaning: South region (e.g. TX, TN, AL, LA)
+        - value: Southeast
+          meaning: Southeast region (e.g. FL, NC, GA, VA, SC)
+        - value: West
+          meaning: West region (e.g. CA, WA, AZ, CO)
+        hierarchy:
+          name: Dealer Geography
+          level: Region
+      data_tests:
+      - not_null
+      - accepted_values:
+          values:
+          - Midwest
+          - Northeast
+          - South
+          - Southeast
+          - West
+  - name: DIM_DEALER
+    description: Franchised dealers that perform FSA repairs and hold parts inventory, keyed by DEALER_ID.
+      Both the FSA vehicle fact and the inventory snapshot fact join to it, which is what lets execution
+      backlog and parts supply be compared by region, state and dealer. Each dealer points to one DIM_GEOGRAPHY
+      row.
+    meta:
+      label: Dealer
+      role: dimension
+      scd_type: 1
+      grain: one row per dealer
+      business_purpose: Answers which dealers carry the outstanding work and the inventory risk.
+      synonyms:
+      - dealership
+      - retailer
+      - service location
+      natural_key:
+      - DEALER_ID
+      refresh_cadence: static synthetic demo data
+      lineage:
+        source_file: Snowflake SE_DEMO_LIBRARY.AUTO_FSA.DIM_DEALER (no CSV in this bundle); SML dataset
+          datasets/DIM_DEALER.yml in the auto_fsa repo
+        generator: not in this bundle (the demo data generator was not shared with the SML repo)
+        method: 'Synthetic demo data for a fictional automotive OEM, loaded before the SML model was built.
+          Columns and types come from the SML dataset; values quoted here come from the deployed AtScale
+          model on demo2 (2026-11-26). Description written after the fact (2026-11-26 backfill): the SML
+          carries no descriptions, so it was written from the SML definition, the SE''s talk track and
+          NLQ docs, and answers from the deployed AtScale model on demo2.'
+      known_limitations:
+      - No declared primary key (the SML records none); the key named in natural_key has not been verified
+        unique.
+      - 'Row count unknown: no data or profile was available to this backfill.'
+      - The talk track says 1,500+ dealers; not checked.
+      - Dealer Name and the dealer attributes are defined in the SML but were not visible through the
+        demo2 model on 2026-11-26.
+      example_questions:
+      - Which 10 dealers have the most outstanding completions across all active campaigns?
+      tags:
+      - dealer
+    columns:
+    - name: DEALER_ID
+      description: Surrogate key of the dealer; FACT_FSA_VEHICLE.DEALER_ID, FACT_PART_INVENTORY_SNAPSHOT.DEALER_ID
+        and DIM_VEHICLE.ORIGINATING_DEALER_ID join to it. The model keys the Dealer Name level on it.
+      data_type: NUMBER(38,0)
+      meta:
+        label: Dealer ID
+        logical_type: identifier
+        semantic_role: key
+        classification:
+          pii: none
+          sensitivity: internal
+        hierarchy:
+          name: Dealer Geography
+          level: Dealer
+      data_tests:
+      - not_null
+      - unique
+    - name: DEALER_CODE
+      description: Business code of the dealer as used in OEM systems, exposed as a Dealer Name attribute
+        in the model; use it to disambiguate dealers that share a name.
+      data_type: VARCHAR(16777216)
+      meta:
+        label: Dealer Code
+        logical_type: identifier
+        semantic_role: attribute
+        classification:
+          pii: none
+          sensitivity: internal
+    - name: DEALER_NAME
+      description: Display name of the dealer, the bottom level of the Dealer Geography hierarchy (keyed
+        on DEALER_ID, so two dealers with the same name stay separate).
+      data_type: VARCHAR(16777216)
+      meta:
+        label: Dealer Name
+        logical_type: name
+        semantic_role: attribute
+        classification:
+          pii: none
+          sensitivity: internal
+        hierarchy:
+          name: Dealer Geography
+          level: Dealer
+    - name: GEOGRAPHY_ID
+      description: Geography of the dealer location; joins to DIM_GEOGRAPHY.GEOGRAPHY_ID for zip, county,
+        state and region (a snowflake join in the Dealer dimension).
+      data_type: NUMBER(38,0)
+      meta:
+        label: Geography ID
+        logical_type: foreign_key
+        semantic_role: foreign_key
+        classification:
+          pii: none
+          sensitivity: internal
+      data_tests:
+      - relationships:
+          to: source('auto_fsa', 'DIM_GEOGRAPHY')
+          field: GEOGRAPHY_ID
+    - name: DEALER_TIER
+      description: Dealer tier or size class assigned by the OEM, exposed as a Dealer Name attribute.
+        Stored values are not documented; check before filtering.
+      data_type: VARCHAR(16777216)
+      meta:
+        label: Dealer Tier
+        logical_type: text
+        semantic_role: attribute
+        classification:
+          pii: none
+          sensitivity: internal
+    - name: SERVICE_CAPACITY_SCORE
+      description: Score of the dealer's service-bay throughput capacity (higher means more capacity),
+        exposed as a Dealer Name attribute; useful to separate throughput-limited dealers from parts-limited
+        ones. Scale not documented.
+      data_type: NUMBER(38,0)
+      meta:
+        label: Service Capacity Score
+        logical_type: integer
+        semantic_role: attribute
+        classification:
+          pii: none
+          sensitivity: internal
+        glossary_terms:
+        - Dealer Throughput
+  - name: DIM_FSA_TYPE
+    description: 'The kinds of Field Service Action: Safety Recall, Customer Satisfaction Program and
+      Technical Service Bulletin, with urgency and whether the repair is mandatory. It is snowflaked under
+      the FSA Campaign dimension and is the top level of the FSA Campaign hierarchy.'
+    meta:
+      label: FSA Type
+      role: dimension
+      scd_type: 0
+      grain: one row per FSA type
+      business_purpose: Separates safety recalls from goodwill programs and service bulletins, which have
+        different urgency and completion expectations.
+      synonyms:
+      - campaign type
+      - action type
+      natural_key:
+      - FSA_TYPE_ID
+      row_count: 3
+      refresh_cadence: static synthetic demo data
+      lineage:
+        source_file: Snowflake SE_DEMO_LIBRARY.AUTO_FSA.DIM_FSA_TYPE (no CSV in this bundle); SML dataset
+          datasets/DIM_FSA_TYPE.yml in the auto_fsa repo
+        generator: not in this bundle (the demo data generator was not shared with the SML repo)
+        method: 'Synthetic demo data for a fictional automotive OEM, loaded before the SML model was built.
+          Columns and types come from the SML dataset; values quoted here come from the deployed AtScale
+          model on demo2 (2026-11-26). Description written after the fact (2026-11-26 backfill): the SML
+          carries no descriptions, so it was written from the SML definition, the SE''s talk track and
+          NLQ docs, and answers from the deployed AtScale model on demo2.'
+      known_limitations:
+      - No declared primary key (the SML records none); the key named in natural_key has not been verified
+        unique.
+      - row_count 3 is the number of type names the model returns; extra unused rows are possible.
+      example_questions:
+      - How does completion rate compare between safety recalls and customer satisfaction programs?
+      tags:
+      - campaign
+    columns:
+    - name: FSA_TYPE_ID
+      description: Surrogate key of the FSA type; DIM_FSA_CAMPAIGN.FSA_TYPE_ID joins to it. The model
+        keys the FSA Type level on it.
+      data_type: NUMBER(38,0)
+      meta:
+        label: FSA Type ID
+        logical_type: identifier
+        semantic_role: key
+        classification:
+          pii: none
+          sensitivity: internal
+        hierarchy:
+          name: FSA Campaign
+          level: FSA Type
+      data_tests:
+      - not_null
+      - unique
+    - name: FSA_TYPE_NAME
+      description: 'Name of the FSA type, the top level of the FSA Campaign hierarchy. Campaign codes
+        carry a matching letter: S = Safety Recall, R = Customer Satisfaction Program, T = Technical Service
+        Bulletin.'
+      data_type: VARCHAR(16777216)
+      meta:
+        label: FSA Type
+        logical_type: category
+        semantic_role: attribute
+        classification:
+          pii: none
+          sensitivity: internal
+        glossary_terms:
+        - FSA Type
+        - Safety Recall
+        allowed_values:
+        - value: Safety Recall
+          meaning: Safety defect remedy; 6 campaigns (codes ..S-..)
+        - value: Customer Satisfaction Program
+          meaning: Goodwill / quality program; 3 campaigns (codes ..R-..)
+        - value: Technical Service Bulletin
+          meaning: Service bulletin repair; 1 campaign (24T-007)
+        hierarchy:
+          name: FSA Campaign
+          level: FSA Type
+      data_tests:
+      - not_null
+      - accepted_values:
+          values:
+          - Safety Recall
+          - Customer Satisfaction Program
+          - Technical Service Bulletin
+    - name: URGENCY_LEVEL
+      description: Urgency assigned to the FSA type, exposed as an FSA Type attribute. Stored values are
+        not documented; check before filtering.
+      data_type: VARCHAR(16777216)
+      meta:
+        label: Urgency Level
+        logical_type: text
+        semantic_role: attribute
+        classification:
+          pii: none
+          sensitivity: internal
+    - name: MANDATORY
+      description: TRUE when repairs under this FSA type are mandatory for the owner/dealer (typically
+        safety recalls); exposed as an FSA Type attribute.
+      data_type: BOOLEAN
+      meta:
+        label: Mandatory
+        logical_type: boolean
+        semantic_role: flag
+        classification:
+          pii: none
+          sensitivity: internal
+  - name: DIM_FSA_CAMPAIGN
+    description: One row per Field Service Action campaign (a recall, satisfaction program or service
+      bulletin), keyed by FSA_CAMPAIGN_ID, with its code, name, defect and remedy text, launch and target
+      completion dates, status and safety flags. Ten campaigns have VIN assignments, launched from 2022-12-15
+      to 2025-02-12. Both the FSA vehicle fact and the parts requirement fact join to it.
+    meta:
+      label: FSA Campaign
+      role: dimension
+      scd_type: 1
+      grain: one row per FSA campaign
+      business_purpose: 'The unit FSA teams manage and report on: volume, completion progress and parts
+        demand per campaign.'
+      synonyms:
+      - campaign
+      - recall
+      - FSA
+      - field action
+      natural_key:
+      - FSA_CAMPAIGN_ID
+      refresh_cadence: static synthetic demo data
+      lineage:
+        source_file: Snowflake SE_DEMO_LIBRARY.AUTO_FSA.DIM_FSA_CAMPAIGN (no CSV in this bundle); SML
+          dataset datasets/DIM_FSA_CAMPAIGN.yml in the auto_fsa repo
+        generator: not in this bundle (the demo data generator was not shared with the SML repo)
+        method: 'Synthetic demo data for a fictional automotive OEM, loaded before the SML model was built.
+          Columns and types come from the SML dataset; values quoted here come from the deployed AtScale
+          model on demo2 (2026-11-26). Description written after the fact (2026-11-26 backfill): the SML
+          carries no descriptions, so it was written from the SML definition, the SE''s talk track and
+          NLQ docs, and answers from the deployed AtScale model on demo2.'
+      known_limitations:
+      - No declared primary key (the SML records none); the key named in natural_key has not been verified
+        unique.
+      - 'Row count unknown: no data or profile was available to this backfill.'
+      - Campaign Name, Status, Safety Critical, NHTSA Filed and the date attributes are defined in the
+        SML but were not visible through the demo2 model on 2026-11-26.
+      example_questions:
+      - How many vehicles are affected by 24T-007 and where are they?
+      - What's our completion rate by campaign?
+      tags:
+      - campaign
+    columns:
+    - name: FSA_CAMPAIGN_ID
+      description: Surrogate key of the campaign; FACT_FSA_VEHICLE.FSA_CAMPAIGN_ID and FACT_FSA_PART_REQUIREMENT.FSA_CAMPAIGN_ID
+        join to it. The model keys the Campaign Code level on it.
+      data_type: NUMBER(38,0)
+      meta:
+        label: FSA Campaign ID
+        logical_type: identifier
+        semantic_role: key
+        classification:
+          pii: none
+          sensitivity: internal
+        hierarchy:
+          name: FSA Campaign
+          level: Campaign
+      data_tests:
+      - not_null
+      - unique
+    - name: CAMPAIGN_CODE
+      description: 'Business code of the campaign in the form YY + type letter + ''-'' + sequence, e.g.
+        ''24S-008'' (S = Safety Recall, R = Customer Satisfaction Program, T = Technical Service Bulletin);
+        the bottom level of the FSA Campaign hierarchy. The YY is the code year, not always the launch
+        year (24S-004 launched 2023-11-30, 25S-009 2024-12-04). There is no ''FSA-24-007'' style code:
+        a question about ''FSA-24-007'' means 24T-007.'
+      data_type: VARCHAR(16777216)
+      meta:
+        label: Campaign Code
+        logical_type: identifier
+        semantic_role: attribute
+        classification:
+          pii: none
+          sensitivity: internal
+        glossary_terms:
+        - Campaign Code
+        hierarchy:
+          name: FSA Campaign
+          level: Campaign
+        example_values:
+        - 23S-001
+        - 23S-002
+        - 23R-003
+        - 24S-004
+        - 24S-005
+        - 24R-006
+        - 24T-007
+        - 24S-008
+        - 25S-009
+        - 25R-010
+        values_complete: false
+      data_tests:
+      - not_null
+      - unique
+    - name: CAMPAIGN_NAME
+      description: Descriptive name of the campaign, exposed as a Campaign Code attribute in the model.
+      data_type: VARCHAR(16777216)
+      meta:
+        label: Campaign Name
+        logical_type: name
+        semantic_role: attribute
+        classification:
+          pii: none
+          sensitivity: internal
+    - name: FSA_TYPE_ID
+      description: Type of the campaign; joins to DIM_FSA_TYPE.FSA_TYPE_ID (Safety Recall, Customer Satisfaction
+        Program or Technical Service Bulletin).
+      data_type: NUMBER(38,0)
+      meta:
+        label: FSA Type ID
+        logical_type: foreign_key
+        semantic_role: foreign_key
+        classification:
+          pii: none
+          sensitivity: internal
+      data_tests:
+      - relationships:
+          to: source('auto_fsa', 'DIM_FSA_TYPE')
+          field: FSA_TYPE_ID
+    - name: DEFECT_DESCRIPTION
+      description: Free-text description of the defect the campaign addresses. Not exposed in the semantic
+        model.
+      data_type: VARCHAR(16777216)
+      meta:
+        label: Defect Description
+        logical_type: text
+        semantic_role: attribute
+        classification:
+          pii: none
+          sensitivity: internal
+    - name: REMEDY_DESCRIPTION
+      description: Free-text description of the repair or remedy dealers perform. Not exposed in the semantic
+        model.
+      data_type: VARCHAR(16777216)
+      meta:
+        label: Remedy Description
+        logical_type: text
+        semantic_role: attribute
+        classification:
+          pii: none
+          sensitivity: internal
+    - name: LAUNCHED_DATE
+      description: Date the campaign launched (e.g. 2024-06-17 for 24T-007). The fact's LAUNCHED_DATE_ID
+        carries the same date per row and is what the Launched Date role uses; this column is a Campaign
+        Code attribute in the model.
+      data_type: TIMESTAMP_NTZ(9)
+      meta:
+        label: Campaign Launched Date
+        logical_type: date
+        semantic_role: time
+        classification:
+          pii: none
+          sensitivity: internal
+        example_values:
+        - '2022-12-15'
+        - '2024-06-17'
+        - '2025-02-12'
+        values_complete: false
+    - name: TARGET_COMPLETION_DATE
+      description: Date by which the OEM aims to complete the campaign; exposed as a Campaign Code attribute.
+        Compare with completion dates to judge whether a campaign is behind plan.
+      data_type: TIMESTAMP_NTZ(9)
+      meta:
+        label: Target Completion Date
+        logical_type: date
+        semantic_role: time
+        classification:
+          pii: none
+          sensitivity: internal
+    - name: STATUS
+      description: Lifecycle status of the campaign. The NLQ docs filter 'active' campaigns with STATUS
+        = 'Active'; the full value list was not available to this backfill (the column is not visible
+        through demo2), so check the stored values before filtering.
+      data_type: VARCHAR(16777216)
+      meta:
+        label: Campaign Status
+        logical_type: category
+        semantic_role: attribute
+        classification:
+          pii: none
+          sensitivity: internal
+        glossary_terms:
+        - Active Campaign
+        example_values:
+        - Active
+        values_complete: false
+    - name: NHTSA_FILED
+      description: TRUE when the campaign was filed with the US federal vehicle-safety regulator (NHTSA),
+        as safety recalls are; exposed as a Campaign Code attribute.
+      data_type: BOOLEAN
+      meta:
+        label: NHTSA Filed
+        logical_type: boolean
+        semantic_role: flag
+        classification:
+          pii: none
+          sensitivity: internal
+        glossary_terms:
+        - Safety Recall
+    - name: SAFETY_CRITICAL
+      description: TRUE for campaigns that fix a safety-critical defect; 'safety-critical campaigns' in
+        a question means SAFETY_CRITICAL = TRUE. Not visible through demo2, so this backfill used FSA
+        Type = 'Safety Recall' as the proxy; whether the two sets match is unverified.
+      data_type: BOOLEAN
+      meta:
+        label: Safety Critical
+        logical_type: boolean
+        semantic_role: flag
+        classification:
+          pii: none
+          sensitivity: internal
+        glossary_terms:
+        - Safety Critical
+  - name: DIM_SUPPLIER
+    description: 'Parts suppliers with country, tier, capacity score, on-time delivery rate and contract
+      start, keyed by SUPPLIER_ID. No fact joins to it directly: it is reached through DIM_PART.SUPPLIER_ID
+      (an embedded Part > Supplier relationship in the model), so supplier questions roll up parts requirement
+      and inventory facts through the part.'
+    meta:
+      label: Supplier
+      role: dimension
+      scd_type: 1
+      grain: one row per supplier
+      business_purpose: Shows which suppliers the active FSAs depend on and where supply risk is concentrated.
+      synonyms:
+      - vendor
+      - tier-1 supplier
+      - parts supplier
+      natural_key:
+      - SUPPLIER_ID
+      refresh_cadence: static synthetic demo data
+      lineage:
+        source_file: Snowflake SE_DEMO_LIBRARY.AUTO_FSA.DIM_SUPPLIER (no CSV in this bundle); SML dataset
+          datasets/DIM_SUPPLIER.yml in the auto_fsa repo
+        generator: not in this bundle (the demo data generator was not shared with the SML repo)
+        method: 'Synthetic demo data for a fictional automotive OEM, loaded before the SML model was built.
+          Columns and types come from the SML dataset; values quoted here come from the deployed AtScale
+          model on demo2 (2026-11-26). Description written after the fact (2026-11-26 backfill): the SML
+          carries no descriptions, so it was written from the SML definition, the SE''s talk track and
+          NLQ docs, and answers from the deployed AtScale model on demo2.'
+      known_limitations:
+      - No declared primary key (the SML records none); the key named in natural_key has not been verified
+        unique.
+      - 'Row count unknown: no data or profile was available to this backfill.'
+      - Supplier Tier, Capacity Score and On Time Delivery Rate are defined in the SML but were not visible
+        through the demo2 model on 2026-11-26.
+      example_questions:
+      - Which tier-1 suppliers are bottlenecks for our active FSAs?
+      - Compare on-time delivery rates across our top suppliers.
+      tags:
+      - supplier
+    columns:
+    - name: SUPPLIER_ID
+      description: Surrogate key of the supplier; DIM_PART.SUPPLIER_ID joins to it. The model keys the
+        Supplier Name level on it.
+      data_type: NUMBER(38,0)
+      meta:
+        label: Supplier ID
+        logical_type: identifier
+        semantic_role: key
+        classification:
+          pii: none
+          sensitivity: internal
+        hierarchy:
+          name: Supplier
+          level: Supplier
+      data_tests:
+      - not_null
+      - unique
+    - name: SUPPLIER_NAME
+      description: Name of the (fictional) supplier, the bottom level of the Supplier hierarchy, e.g.
+        Helix Components, Yardline Industries, Talon Industries. Names are similar across suppliers (Helix
+        Components vs Helix Co. vs Helix Corp.); group by SUPPLIER_ID.
+      data_type: VARCHAR(16777216)
+      meta:
+        label: Supplier Name
+        logical_type: name
+        semantic_role: attribute
+        classification:
+          pii: none
+          sensitivity: internal
+        hierarchy:
+          name: Supplier
+          level: Supplier
+        example_values:
+        - Helix Components
+        - Yardline Industries
+        - Talon Industries
+        - Whetstone Engineering
+        - Vector Co.
+        values_complete: false
+    - name: SUPPLIER_COUNTRY
+      description: Country the supplier ships from, the top level of the Supplier hierarchy. Values seen
+        through demo2 include USA, Canada, Mexico, Germany, Japan, China and South Korea (a sample, not
+        the full list).
+      data_type: VARCHAR(16777216)
+      meta:
+        label: Supplier Country
+        logical_type: category
+        semantic_role: attribute
+        classification:
+          pii: none
+          sensitivity: internal
+        hierarchy:
+          name: Supplier
+          level: Supplier Country
+        example_values:
+        - USA
+        - Canada
+        - Mexico
+        - Germany
+        - Japan
+        - China
+        - South Korea
+        values_complete: false
+    - name: SUPPLIER_TIER
+      description: Supply-chain tier of the supplier ('tier-1' supplies the OEM directly); exposed as
+        a Supplier Name attribute. The stored form (e.g. 'Tier 1' or '1') is not documented; check before
+        filtering.
+      data_type: VARCHAR(16777216)
+      meta:
+        label: Supplier Tier
+        logical_type: text
+        semantic_role: attribute
+        classification:
+          pii: none
+          sensitivity: internal
+        glossary_terms:
+        - Supplier Tier
+    - name: CAPACITY_SCORE
+      description: Score of the supplier's spare production capacity (higher means more headroom), exposed
+        as a Supplier Name attribute. Scale not documented.
+      data_type: NUMBER(38,0)
+      meta:
+        label: Capacity Score
+        logical_type: integer
+        semantic_role: attribute
+        classification:
+          pii: none
+          sensitivity: confidential
+    - name: ON_TIME_DELIVERY_RATE
+      description: Share of the supplier's deliveries that arrive on time, a static attribute (one value
+        per supplier), not an aggregable measure. Rank or filter suppliers by it; never sum it, and average
+        it only with an explicit note that it is unweighted. Scale (0-1 or 0-100) not documented.
+      data_type: FLOAT
+      meta:
+        label: On Time Delivery Rate
+        logical_type: ratio
+        semantic_role: attribute
+        classification:
+          pii: none
+          sensitivity: confidential
+        glossary_terms:
+        - On-Time Delivery Rate
+    - name: CONTRACT_START_DATE
+      description: Date the current supply contract with the supplier started. Not exposed in the semantic
+        model.
+      data_type: TIMESTAMP_NTZ(9)
+      meta:
+        label: Contract Start Date
+        logical_type: date
+        semantic_role: attribute
+        classification:
+          pii: none
+          sensitivity: internal
+  - name: DIM_PART
+    description: Service parts used by FSA remedies, keyed by PART_ID, with part number, name, category,
+      unit cost, standard lead time and the single supplier that provides the part. Both the parts requirement
+      fact and the inventory snapshot fact join to it; it is the Part Category > Part Name hierarchy and
+      the path to Supplier.
+    meta:
+      label: Part
+      role: dimension
+      scd_type: 1
+      grain: one row per part
+      business_purpose: Rolls parts demand and inventory up to category and supplier.
+      synonyms:
+      - service part
+      - component
+      - SKU
+      natural_key:
+      - PART_ID
+      refresh_cadence: static synthetic demo data
+      lineage:
+        source_file: Snowflake SE_DEMO_LIBRARY.AUTO_FSA.DIM_PART (no CSV in this bundle); SML dataset
+          datasets/DIM_PART.yml in the auto_fsa repo
+        generator: not in this bundle (the demo data generator was not shared with the SML repo)
+        method: 'Synthetic demo data for a fictional automotive OEM, loaded before the SML model was built.
+          Columns and types come from the SML dataset; values quoted here come from the deployed AtScale
+          model on demo2 (2026-11-26). Description written after the fact (2026-11-26 backfill): the SML
+          carries no descriptions, so it was written from the SML definition, the SE''s talk track and
+          NLQ docs, and answers from the deployed AtScale model on demo2.'
+      known_limitations:
+      - No declared primary key (the SML records none); the key named in natural_key has not been verified
+        unique.
+      - 'Row count unknown: no data or profile was available to this backfill.'
+      - Each part has exactly one SUPPLIER_ID, so every part is single-sourced by construction.
+      - Only 11 parts appear in the facts; the table holds more (e.g. Brake Pad Assembly Rear, ABS Control
+        Module).
+      example_questions:
+      - What's Total Parts Required by part category?
+      - Which parts are single-sourced and tied to safety-critical campaigns?
+      tags:
+      - part
+    columns:
+    - name: PART_ID
+      description: Surrogate key of the part; FACT_FSA_PART_REQUIREMENT.PART_ID and FACT_PART_INVENTORY_SNAPSHOT.PART_ID
+        join to it. The model keys the Part Name level on it.
+      data_type: NUMBER(38,0)
+      meta:
+        label: Part ID
+        logical_type: identifier
+        semantic_role: key
+        classification:
+          pii: none
+          sensitivity: internal
+        hierarchy:
+          name: Part
+          level: Part
+      data_tests:
+      - not_null
+      - unique
+    - name: PART_NUMBER
+      description: OEM part number, exposed as a Part Name attribute; use it to identify a part unambiguously.
+      data_type: VARCHAR(16777216)
+      meta:
+        label: Part Number
+        logical_type: identifier
+        semantic_role: attribute
+        classification:
+          pii: none
+          sensitivity: internal
+    - name: PART_NAME
+      description: Descriptive part name, the bottom level of the Part hierarchy (keyed on PART_ID), e.g.
+        Strut Assembly Front, Fuel Pump Assembly, Airbag Inflator Driver.
+      data_type: VARCHAR(16777216)
+      meta:
+        label: Part Name
+        logical_type: name
+        semantic_role: attribute
+        classification:
+          pii: none
+          sensitivity: internal
+        hierarchy:
+          name: Part
+          level: Part
+        example_values:
+        - Strut Assembly Front
+        - Door Latch
+        - Fuel Pump Assembly
+        - Airbag Inflator Driver
+        - Catalytic Converter
+        - AC Compressor
+        values_complete: false
+    - name: PART_CATEGORY
+      description: Functional category of the part, the top level of the Part hierarchy. Values come from
+        demo2 (categories with facts plus sampled dimension values), not a complete list.
+      data_type: VARCHAR(16777216)
+      meta:
+        label: Part Category
+        logical_type: category
+        semantic_role: attribute
+        classification:
+          pii: none
+          sensitivity: internal
+        hierarchy:
+          name: Part
+          level: Part Category
+        example_values:
+        - Airbag/Restraint
+        - Body
+        - Brake System
+        - Engine
+        - Exhaust
+        - Fuel System
+        - HVAC
+        - Suspension
+        - Electrical/Electronic
+        - Lighting
+        values_complete: false
+    - name: SUPPLIER_ID
+      description: The one supplier of the part; joins to DIM_SUPPLIER.SUPPLIER_ID. The model exposes
+        this as an embedded Part Name -> Supplier Name relationship, so supplier questions roll part-level
+        facts up through it.
+      data_type: NUMBER(38,0)
+      meta:
+        label: Supplier ID
+        logical_type: foreign_key
+        semantic_role: foreign_key
+        classification:
+          pii: none
+          sensitivity: internal
+        glossary_terms:
+        - Single-Sourced Part
+      data_tests:
+      - relationships:
+          to: source('auto_fsa', 'DIM_SUPPLIER')
+          field: SUPPLIER_ID
+    - name: UNIT_COST
+      description: Cost of one unit of the part to the OEM, a part attribute (not a measure). Multiply
+        by TOTAL_QTY_REQUIRED to estimate FSA parts spend; never sum UNIT_COST itself.
+      data_type: FLOAT
+      meta:
+        label: Unit Cost
+        logical_type: currency
+        semantic_role: attribute
+        unit: USD
+        format: $#,##0.00
+        classification:
+          pii: none
+          sensitivity: confidential
+        glossary_terms:
+        - FSA Parts Spend
+    - name: STANDARD_LEAD_TIME_DAYS
+      description: Normal supplier lead time for the part in days, a part attribute; compare with the
+        campaign-specific ESTIMATED_LEAD_TIME_DAYS on the requirement fact.
+      data_type: NUMBER(38,0)
+      meta:
+        label: Standard Lead Time Days
+        logical_type: duration
+        semantic_role: attribute
+        unit: days
+        classification:
+          pii: none
+          sensitivity: internal
+        glossary_terms:
+        - Lead Time
+  - name: DIM_VEHICLE_MODEL
+    description: 'Vehicle models (nameplates) with class, segment and launch year, keyed by MODEL_ID.
+      It is snowflaked under the Vehicle dimension (DIM_VEHICLE.MODEL_ID) and supplies the Vehicle Class
+      > Model Name levels. Eight fictional models have FSA work: Aurora and Bolt (Sedan), Comet, Helios
+      and Nova (SUV), Atlas (Crossover), Orion and Pioneer (Truck).'
+    meta:
+      label: Vehicle Model
+      role: dimension
+      scd_type: 1
+      grain: one row per vehicle model (nameplate)
+      business_purpose: Shows which model lines drive recall activity.
+      synonyms:
+      - model line
+      - nameplate
+      - vehicle line
+      natural_key:
+      - MODEL_ID
+      refresh_cadence: static synthetic demo data
+      lineage:
+        source_file: Snowflake SE_DEMO_LIBRARY.AUTO_FSA.DIM_VEHICLE_MODEL (no CSV in this bundle); SML
+          dataset datasets/DIM_VEHICLE_MODEL.yml in the auto_fsa repo
+        generator: not in this bundle (the demo data generator was not shared with the SML repo)
+        method: 'Synthetic demo data for a fictional automotive OEM, loaded before the SML model was built.
+          Columns and types come from the SML dataset; values quoted here come from the deployed AtScale
+          model on demo2 (2026-11-26). Description written after the fact (2026-11-26 backfill): the SML
+          carries no descriptions, so it was written from the SML definition, the SE''s talk track and
+          NLQ docs, and answers from the deployed AtScale model on demo2.'
+      known_limitations:
+      - No declared primary key (the SML records none); the key named in natural_key has not been verified
+        unique.
+      - 'Row count unknown: no data or profile was available to this backfill.'
+      example_questions:
+      - Which model lines are driving the most recall activity?
+      tags:
+      - vehicle
+    columns:
+    - name: MODEL_ID
+      description: Surrogate key of the vehicle model; DIM_VEHICLE.MODEL_ID joins to it. The model keys
+        the Model Name level on it.
+      data_type: NUMBER(38,0)
+      meta:
+        label: Model ID
+        logical_type: identifier
+        semantic_role: key
+        classification:
+          pii: none
+          sensitivity: internal
+        hierarchy:
+          name: Vehicle
+          level: Model
+      data_tests:
+      - not_null
+      - unique
+    - name: MODEL_NAME
+      description: Fictional nameplate of the model, the Model level of the Vehicle hierarchy.
+      data_type: VARCHAR(16777216)
+      meta:
+        label: Model Name
+        logical_type: name
+        semantic_role: attribute
+        classification:
+          pii: none
+          sensitivity: internal
+        glossary_terms:
+        - Model Line
+        hierarchy:
+          name: Vehicle
+          level: Model
+        example_values:
+        - Aurora
+        - Bolt
+        - Comet
+        - Helios
+        - Nova
+        - Atlas
+        - Orion
+        - Pioneer
+        values_complete: false
+    - name: VEHICLE_CLASS
+      description: Body class of the model, the top level of the Vehicle hierarchy.
+      data_type: VARCHAR(16777216)
+      meta:
+        label: Vehicle Class
+        logical_type: category
+        semantic_role: attribute
+        classification:
+          pii: none
+          sensitivity: internal
+        glossary_terms:
+        - Model Line
+        allowed_values:
+        - value: Sedan
+          meaning: Passenger sedan (Aurora, Bolt)
+        - value: SUV
+          meaning: Sport utility vehicle (Comet, Helios, Nova)
+        - value: Crossover
+          meaning: Crossover (Atlas)
+        - value: Truck
+          meaning: Pickup truck (Orion, Pioneer)
+        hierarchy:
+          name: Vehicle
+          level: Vehicle Class
+      data_tests:
+      - not_null
+      - accepted_values:
+          values:
+          - Sedan
+          - SUV
+          - Crossover
+          - Truck
+    - name: SEGMENT
+      description: Market segment of the model (e.g. size or price band), exposed as a Model Name attribute.
+        Stored values are not documented.
+      data_type: VARCHAR(16777216)
+      meta:
+        label: Segment
+        logical_type: text
+        semantic_role: attribute
+        classification:
+          pii: none
+          sensitivity: internal
+    - name: LAUNCH_YEAR
+      description: Year the model (nameplate) was first launched, exposed as a Model Name attribute. Not
+        the FSA campaign launch year.
+      data_type: NUMBER(38,0)
+      meta:
+        label: Model Launch Year
+        logical_type: integer
+        semantic_role: attribute
+        classification:
+          pii: none
+          sensitivity: internal
+  - name: DIM_VEHICLE
+    description: Individual vehicles, keyed by VEHICLE_ID, with VIN, model, model year, production date,
+      plant, powertrain, trim, color and originating dealer. FACT_FSA_VEHICLE.VEHICLE_ID joins to it;
+      it points to DIM_VEHICLE_MODEL for class and model and is the Model Year > VIN levels of the Vehicle
+      hierarchy. Over 410,950 distinct vehicles have at least one FSA assignment.
+    meta:
+      label: Vehicle
+      role: dimension
+      scd_type: 1
+      grain: one row per vehicle (VIN)
+      business_purpose: Identifies affected vehicles and lets recall volume roll up by model line, model
+        year and build attributes.
+      synonyms:
+      - VIN
+      - car
+      - unit
+      natural_key:
+      - VEHICLE_ID
+      refresh_cadence: static synthetic demo data
+      lineage:
+        source_file: Snowflake SE_DEMO_LIBRARY.AUTO_FSA.DIM_VEHICLE (no CSV in this bundle); SML dataset
+          datasets/DIM_VEHICLE.yml in the auto_fsa repo
+        generator: not in this bundle (the demo data generator was not shared with the SML repo)
+        method: 'Synthetic demo data for a fictional automotive OEM, loaded before the SML model was built.
+          Columns and types come from the SML dataset; values quoted here come from the deployed AtScale
+          model on demo2 (2026-11-26). Description written after the fact (2026-11-26 backfill): the SML
+          carries no descriptions, so it was written from the SML definition, the SE''s talk track and
+          NLQ docs, and answers from the deployed AtScale model on demo2.'
+      known_limitations:
+      - No declared primary key (the SML records none); the key named in natural_key has not been verified
+        unique.
+      - 'Row count unknown: no data or profile was available to this backfill.'
+      - ORIGINATING_DEALER_ID is not used by the semantic model.
+      example_questions:
+      - Which model years of the Bolt are affected by safety recalls?
+      tags:
+      - vehicle
+    columns:
+    - name: VEHICLE_ID
+      description: Surrogate key of the vehicle; FACT_FSA_VEHICLE.VEHICLE_ID joins to it. Affected VIN
+        Count is COUNT(DISTINCT) of this key on the fact. The model keys the VIN level on it.
+      data_type: NUMBER(38,0)
+      meta:
+        label: Vehicle ID
+        logical_type: identifier
+        semantic_role: key
+        classification:
+          pii: none
+          sensitivity: internal
+        hierarchy:
+          name: Vehicle
+          level: VIN
+      data_tests:
+      - not_null
+      - unique
+    - name: VIN
+      description: 17-character Vehicle Identification Number (synthetic), the bottom level of the Vehicle
+        hierarchy. Treated as indirect personal data because a real VIN links to a registered owner.
+      data_type: VARCHAR(16777216)
+      meta:
+        label: VIN
+        logical_type: identifier
+        semantic_role: attribute
+        classification:
+          pii: indirect
+          sensitivity: confidential
+        glossary_terms:
+        - Affected VIN
+        hierarchy:
+          name: Vehicle
+          level: VIN
+    - name: MODEL_ID
+      description: Model (nameplate) of the vehicle; joins to DIM_VEHICLE_MODEL.MODEL_ID (a snowflake
+        join in the Vehicle dimension).
+      data_type: NUMBER(38,0)
+      meta:
+        label: Model ID
+        logical_type: foreign_key
+        semantic_role: foreign_key
+        classification:
+          pii: none
+          sensitivity: internal
+      data_tests:
+      - relationships:
+          to: source('auto_fsa', 'DIM_VEHICLE_MODEL')
+          field: MODEL_ID
+    - name: MODEL_YEAR
+      description: Model year of the vehicle, the Model Year level of the Vehicle hierarchy (keyed on
+        MODEL_ID + MODEL_YEAR, so it is always within a model).
+      data_type: NUMBER(38,0)
+      meta:
+        label: Model Year
+        logical_type: integer
+        semantic_role: attribute
+        classification:
+          pii: none
+          sensitivity: internal
+        hierarchy:
+          name: Vehicle
+          level: Model Year
+    - name: PRODUCTION_DATE
+      description: Date the vehicle was built. Not exposed in the semantic model.
+      data_type: TIMESTAMP_NTZ(9)
+      meta:
+        label: Production Date
+        logical_type: date
+        semantic_role: attribute
+        classification:
+          pii: none
+          sensitivity: internal
+    - name: ASSEMBLY_PLANT
+      description: Plant that assembled the vehicle, exposed as a VIN attribute; useful to trace a defect
+        to a plant. Stored values are not documented.
+      data_type: VARCHAR(16777216)
+      meta:
+        label: Assembly Plant
+        logical_type: text
+        semantic_role: attribute
+        classification:
+          pii: none
+          sensitivity: internal
+    - name: ENGINE_TYPE
+      description: Engine or powertrain type of the vehicle, exposed as a VIN attribute. Stored values
+        are not documented.
+      data_type: VARCHAR(16777216)
+      meta:
+        label: Engine Type
+        logical_type: text
+        semantic_role: attribute
+        classification:
+          pii: none
+          sensitivity: internal
+    - name: TRANSMISSION_TYPE
+      description: Transmission type of the vehicle, exposed as a VIN attribute. Stored values are not
+        documented.
+      data_type: VARCHAR(16777216)
+      meta:
+        label: Transmission Type
+        logical_type: text
+        semantic_role: attribute
+        classification:
+          pii: none
+          sensitivity: internal
+    - name: TRIM_LEVEL
+      description: Trim level of the vehicle, exposed as a VIN attribute. Stored values are not documented.
+      data_type: VARCHAR(16777216)
+      meta:
+        label: Trim Level
+        logical_type: text
+        semantic_role: attribute
+        classification:
+          pii: none
+          sensitivity: internal
+    - name: COLOR
+      description: Exterior color of the vehicle, exposed as a VIN attribute.
+      data_type: VARCHAR(16777216)
+      meta:
+        label: Color
+        logical_type: text
+        semantic_role: attribute
+        classification:
+          pii: none
+          sensitivity: internal
+    - name: ORIGINATING_DEALER_ID
+      description: 'Dealer that originally sold the vehicle; joins to DIM_DEALER.DEALER_ID. The semantic
+        model does not use it: FSA work is attributed to FACT_FSA_VEHICLE.DEALER_ID, the dealer assigned
+        to the repair.'
+      data_type: NUMBER(38,0)
+      meta:
+        label: Originating Dealer ID
+        logical_type: foreign_key
+        semantic_role: foreign_key
+        classification:
+          pii: none
+          sensitivity: internal
+      data_tests:
+      - relationships:
+          to: source('auto_fsa', 'DIM_DEALER')
+          field: DEALER_ID
+  - name: FACT_FSA_VEHICLE
+    description: 'One row per vehicle assigned to an FSA campaign, carrying the assigned dealer, the four
+      milestone dates (launched, notified, scheduled, completed), the current completion status and day
+      counts. demo2 returns 770,559 rows over 10 campaigns and 410,950 distinct vehicles (a vehicle can
+      be in several campaigns, but appears once per campaign). Status is as of 2025-05-14: 334,709 Completed,
+      244,646 Open, 132,414 Scheduled, 58,790 In-Progress.'
+    meta:
+      label: FSA Vehicle Assignment
+      role: fact
+      fact_type: accumulating_snapshot
+      grain: one row per FSA campaign x vehicle (VIN assignment)
+      business_purpose: 'The execution record of every FSA: how many vehicles are affected, notified,
+        scheduled and repaired, where and how fast.'
+      synonyms:
+      - VIN assignments
+      - campaign vehicles
+      - recall population
+      - FSA execution
+      natural_key:
+      - FSA_VEHICLE_ID
+      row_count: 770559
+      time_column: LAUNCHED_DATE_ID
+      refresh_cadence: static synthetic demo data, status as of 2025-05-14
+      lineage:
+        source_file: Snowflake SE_DEMO_LIBRARY.AUTO_FSA.FACT_FSA_VEHICLE (no CSV in this bundle); SML
+          dataset datasets/FACT_FSA_VEHICLE.yml in the auto_fsa repo
+        generator: not in this bundle (the demo data generator was not shared with the SML repo)
+        method: 'Synthetic demo data for a fictional automotive OEM, loaded before the SML model was built.
+          Columns and types come from the SML dataset; values quoted here come from the deployed AtScale
+          model on demo2 (2026-11-26). Description written after the fact (2026-11-26 backfill): the SML
+          carries no descriptions, so it was written from the SML definition, the SE''s talk track and
+          NLQ docs, and answers from the deployed AtScale model on demo2.'
+      known_limitations:
+      - No declared primary key (the SML records none); the key named in natural_key has not been verified
+        unique.
+      - row_count is FSA Vehicle Row Count from demo2 (2026-11-26), not a warehouse count.
+      - Completion dates appear to exist only on completed rows (Completion Date slices return roughly
+        the completed population), so Completion Date slices exclude open work.
+      - 'Avg Days to Completion is about 42 days for every region and campaign: the data has no throughput
+        differentiation.'
+      example_questions:
+      - How many vehicles are affected by 24T-007 and where are they?
+      - Show weekly completion velocity for the last 12 weeks per campaign.
+      tags:
+      - fact
+      - fsa
+      - accumulating-snapshot
+      derived_columns:
+      - name: IS_COMPLETED
+        expression: CASE WHEN COMPLETION_STATUS = 'Completed' THEN 1 ELSE 0 END
+        description: 'SML calculated column: 1 when COMPLETION_STATUS = ''Completed'', else 0. Completed
+          VIN Count sums it.'
+      - name: IS_OPEN
+        expression: CASE WHEN COMPLETION_STATUS = 'Open' THEN 1 ELSE 0 END
+        description: 'SML calculated column: 1 when COMPLETION_STATUS = ''Open'', else 0. Open VIN Count
+          sums it. ''Open'' is one status only: Scheduled and In-Progress rows are not open, although
+          they are outstanding.'
+      - name: IS_SCHEDULED
+        expression: CASE WHEN COMPLETION_STATUS = 'Scheduled' THEN 1 ELSE 0 END
+        description: 'SML calculated column: 1 when COMPLETION_STATUS = ''Scheduled'', else 0. Scheduled
+          VIN Count sums it.'
+      - name: IS_IN_PROGRESS
+        expression: CASE WHEN COMPLETION_STATUS = 'In-Progress' THEN 1 ELSE 0 END
+        description: 'SML calculated column: 1 when COMPLETION_STATUS = ''In-Progress'', else 0. In Progress
+          VIN Count sums it.'
+    columns:
+    - name: FSA_VEHICLE_ID
+      description: Surrogate key of the VIN assignment row. FSA Vehicle Row Count counts it (770,559 on
+        demo2), which is the number of VIN assignments, not of distinct vehicles.
+      data_type: NUMBER(38,0)
+      meta:
+        label: FSA Vehicle ID
+        logical_type: identifier
+        semantic_role: key
+        classification:
+          pii: none
+          sensitivity: internal
+      data_tests:
+      - not_null
+      - unique
+    - name: FSA_CAMPAIGN_ID
+      description: Campaign the vehicle is assigned to; joins to DIM_FSA_CAMPAIGN.FSA_CAMPAIGN_ID (FSA
+        Campaign dimension, Campaign Code level).
+      data_type: NUMBER(38,0)
+      meta:
+        label: FSA Campaign ID
+        logical_type: foreign_key
+        semantic_role: foreign_key
+        classification:
+          pii: none
+          sensitivity: internal
+      data_tests:
+      - relationships:
+          to: source('auto_fsa', 'DIM_FSA_CAMPAIGN')
+          field: FSA_CAMPAIGN_ID
+    - name: VEHICLE_ID
+      description: Vehicle affected by the campaign; joins to DIM_VEHICLE.VEHICLE_ID (Vehicle dimension,
+        VIN level). Affected VIN Count = COUNT(DISTINCT VEHICLE_ID).
+      data_type: NUMBER(38,0)
+      meta:
+        label: Vehicle ID
+        logical_type: foreign_key
+        semantic_role: foreign_key
+        classification:
+          pii: none
+          sensitivity: internal
+        glossary_terms:
+        - Affected VIN
+      data_tests:
+      - relationships:
+          to: source('auto_fsa', 'DIM_VEHICLE')
+          field: VEHICLE_ID
+    - name: DEALER_ID
+      description: Dealer assigned to perform the repair; joins to DIM_DEALER.DEALER_ID (Dealer dimension,
+        Dealer Name level), and through it to state and region.
+      data_type: NUMBER(38,0)
+      meta:
+        label: Dealer ID
+        logical_type: foreign_key
+        semantic_role: foreign_key
+        classification:
+          pii: none
+          sensitivity: internal
+      data_tests:
+      - relationships:
+          to: source('auto_fsa', 'DIM_DEALER')
+          field: DEALER_ID
+    - name: LAUNCHED_DATE_ID
+      description: Campaign launch date for the row (the same for every row of a campaign); joins to DIM_DATE.DATE_ID
+        as the Launched Date role. Use it for 'launched', 'affected' and campaign-age questions.
+      data_type: NUMBER(38,0)
+      meta:
+        label: Launched Date ID
+        logical_type: foreign_key
+        semantic_role: foreign_key
+        classification:
+          pii: none
+          sensitivity: internal
+        glossary_terms:
+        - Role-Played Date
+      data_tests:
+      - relationships:
+          to: source('auto_fsa', 'DIM_DATE')
+          field: DATE_ID
+    - name: NOTIFICATION_DATE_ID
+      description: Date the owner was notified of the campaign; joins to DIM_DATE.DATE_ID as the Notification
+        Date role. In demo2 notifications land 3 to 14 days after launch; Notification SLA compares this
+        date with the launch date.
+      data_type: NUMBER(38,0)
+      meta:
+        label: Notification Date ID
+        logical_type: foreign_key
+        semantic_role: foreign_key
+        classification:
+          pii: none
+          sensitivity: internal
+        glossary_terms:
+        - Notification SLA
+        - Role-Played Date
+      data_tests:
+      - relationships:
+          to: source('auto_fsa', 'DIM_DATE')
+          field: DATE_ID
+    - name: SCHEDULED_DATE_ID
+      description: Date the repair appointment was scheduled; joins to DIM_DATE.DATE_ID as the Scheduled
+        Date role. Whether it is populated for open rows is not documented.
+      data_type: NUMBER(38,0)
+      meta:
+        label: Scheduled Date ID
+        logical_type: foreign_key
+        semantic_role: foreign_key
+        classification:
+          pii: none
+          sensitivity: internal
+        glossary_terms:
+        - Role-Played Date
+      data_tests:
+      - relationships:
+          to: source('auto_fsa', 'DIM_DATE')
+          field: DATE_ID
+    - name: COMPLETION_DATE_ID
+      description: Date the repair was completed; joins to DIM_DATE.DATE_ID as the Completion Date role.
+        Use it for 'completed' / 'velocity' questions. It appears to be empty (or not a real date) for
+        rows that are not Completed, so any Completion Date slice drops open work; check with nlq_smoke_tests.sql
+        CHECK B.
+      data_type: NUMBER(38,0)
+      meta:
+        label: Completion Date ID
+        logical_type: foreign_key
+        semantic_role: foreign_key
+        classification:
+          pii: none
+          sensitivity: internal
+        glossary_terms:
+        - Role-Played Date
+        caveats:
+        - Slicing Completion Rate by Completion Date gives rates near or above 100%; see agent_context.pitfalls.
+      data_tests:
+      - relationships:
+          to: source('auto_fsa', 'DIM_DATE')
+          field: DATE_ID
+    - name: COMPLETION_STATUS
+      description: Current execution status of the VIN assignment as of 2025-05-14. The four status flags
+        (IS_COMPLETED, IS_OPEN, IS_SCHEDULED, IS_IN_PROGRESS) are built from it; the counts below sum
+        exactly to the 770,559 rows, so the list is complete.
+      data_type: VARCHAR(16777216)
+      meta:
+        label: Completion Status
+        logical_type: category
+        semantic_role: attribute
+        classification:
+          pii: none
+          sensitivity: internal
+        glossary_terms:
+        - Completion Status
+        - Outstanding Work
+        allowed_values:
+        - value: Completed
+          meaning: Remedy performed (334,709 rows)
+        - value: Open
+          meaning: Notified or pending, no appointment yet (244,646 rows)
+        - value: Scheduled
+          meaning: Repair appointment booked, not started (132,414 rows)
+        - value: In-Progress
+          meaning: Repair under way at the dealer (58,790 rows)
+      data_tests:
+      - not_null
+      - accepted_values:
+          values:
+          - Completed
+          - Open
+          - Scheduled
+          - In-Progress
+    - name: DAYS_SINCE_LAUNCH
+      description: Days from the campaign launch date to the data's as-of date, 2025-05-14 (e.g. 731 for
+        23R-003, launched 2023-05-14). It is the same on every row of a campaign, whatever the status,
+        so it measures campaign age rather than how long a VIN has been waiting.
+      data_type: NUMBER(38,0)
+      meta:
+        label: Days Since Launch
+        logical_type: duration
+        semantic_role: measure
+        unit: days
+        aggregation: avg
+        additivity: non_additive
+        classification:
+          pii: none
+          sensitivity: internal
+        glossary_terms:
+        - Days Since Launch
+        range:
+          min: 91
+          max: 881
+    - name: DAYS_TO_COMPLETION
+      description: Days from launch (or notification; the anchor is not documented) to repair completion
+        for the VIN. Average it, never sum it. In demo2 it averages 41.9 to 42.1 days for every campaign
+        and region, so it does not discriminate between them. Presumably empty for rows not yet completed.
+      data_type: NUMBER(38,0)
+      meta:
+        label: Days to Completion
+        logical_type: duration
+        semantic_role: measure
+        unit: days
+        aggregation: avg
+        additivity: non_additive
+        classification:
+          pii: none
+          sensitivity: internal
+        glossary_terms:
+        - Days to Completion
+  - name: FACT_FSA_PART_REQUIREMENT
+    description: 'Parts each campaign''s remedy needs: quantity per vehicle, total quantity required (affected
+      VINs x quantity per vehicle) and estimated lead time, dated by an as-of date. In demo2 there are
+      11 rows: one per campaign x part, dated at the campaign launch, for 8 of the 10 campaigns (24S-005
+      and 24T-007 have none). Total Parts Required is 973,244.'
+    meta:
+      label: FSA Part Requirement
+      role: fact
+      fact_type: periodic_snapshot
+      grain: one row per FSA campaign x part x as-of date
+      business_purpose: Sizes parts demand per campaign and links campaigns to parts and suppliers.
+      synonyms:
+      - parts demand
+      - bill of materials
+      - remedy parts
+      natural_key:
+      - FSA_PART_REQ_ID
+      row_count: 11
+      time_column: AS_OF_DATE_ID
+      refresh_cadence: static synthetic demo data
+      lineage:
+        source_file: Snowflake SE_DEMO_LIBRARY.AUTO_FSA.FACT_FSA_PART_REQUIREMENT (no CSV in this bundle);
+          SML dataset datasets/FACT_FSA_PART_REQUIREMENT.yml in the auto_fsa repo
+        generator: not in this bundle (the demo data generator was not shared with the SML repo)
+        method: 'Synthetic demo data for a fictional automotive OEM, loaded before the SML model was built.
+          Columns and types come from the SML dataset; values quoted here come from the deployed AtScale
+          model on demo2 (2026-11-26). Description written after the fact (2026-11-26 backfill): the SML
+          carries no descriptions, so it was written from the SML definition, the SE''s talk track and
+          NLQ docs, and answers from the deployed AtScale model on demo2.'
+      known_limitations:
+      - No declared primary key (the SML records none); the key named in natural_key has not been verified
+        unique.
+      - row_count 11 is inferred from demo2 (11 campaign x part combinations, Avg Qty Per Vehicle 1.364
+        = 15/11); not a warehouse count.
+      - Requirements are dated at campaign launch only, so 'next 30 days' or forward-looking demand questions
+        cannot be answered.
+      - 24S-005 and 24T-007 have no part requirement rows.
+      - TOTAL_QTY_REQUIRED is the campaign's full requirement, not the open remainder.
+      example_questions:
+      - What's Total Parts Required across all open FSAs, broken down by Part Category?
+      tags:
+      - fact
+      - parts
+    columns:
+    - name: FSA_PART_REQ_ID
+      description: Surrogate key of the campaign x part requirement row.
+      data_type: NUMBER(38,0)
+      meta:
+        label: FSA Part Requirement ID
+        logical_type: identifier
+        semantic_role: key
+        classification:
+          pii: none
+          sensitivity: internal
+      data_tests:
+      - not_null
+      - unique
+    - name: FSA_CAMPAIGN_ID
+      description: Campaign whose remedy needs the part; joins to DIM_FSA_CAMPAIGN.FSA_CAMPAIGN_ID. This
+        is the only campaign-to-part link in the data.
+      data_type: NUMBER(38,0)
+      meta:
+        label: FSA Campaign ID
+        logical_type: foreign_key
+        semantic_role: foreign_key
+        classification:
+          pii: none
+          sensitivity: internal
+      data_tests:
+      - relationships:
+          to: source('auto_fsa', 'DIM_FSA_CAMPAIGN')
+          field: FSA_CAMPAIGN_ID
+    - name: PART_ID
+      description: Part the remedy needs; joins to DIM_PART.PART_ID and through it to the part's supplier.
+      data_type: NUMBER(38,0)
+      meta:
+        label: Part ID
+        logical_type: foreign_key
+        semantic_role: foreign_key
+        classification:
+          pii: none
+          sensitivity: internal
+      data_tests:
+      - relationships:
+          to: source('auto_fsa', 'DIM_PART')
+          field: PART_ID
+    - name: AS_OF_DATE_ID
+      description: Date the requirement is stated as of; joins to DIM_DATE.DATE_ID as the As Of Date role.
+        In demo2 it equals the campaign launch date on every row.
+      data_type: NUMBER(38,0)
+      meta:
+        label: As Of Date ID
+        logical_type: foreign_key
+        semantic_role: foreign_key
+        classification:
+          pii: none
+          sensitivity: internal
+        glossary_terms:
+        - Role-Played Date
+      data_tests:
+      - relationships:
+          to: source('auto_fsa', 'DIM_DATE')
+          field: DATE_ID
+    - name: QTY_REQUIRED_PER_VEHICLE
+      description: Units of the part one vehicle's repair needs (1 for most parts, 2 for Strut Assembly
+        Front, 4 for Door Latch). Average it (Avg Qty Per Vehicle); summing it across rows is meaningless.
+      data_type: NUMBER(38,0)
+      meta:
+        label: Qty Required per Vehicle
+        logical_type: count
+        semantic_role: measure
+        unit: units per vehicle
+        aggregation: avg
+        additivity: non_additive
+        classification:
+          pii: none
+          sensitivity: internal
+        glossary_terms:
+        - Qty per Vehicle
+        range:
+          min: 1
+          max: 4
+    - name: TOTAL_QTY_REQUIRED
+      description: 'Total units of the part the campaign needs: affected vehicles x quantity per vehicle
+        (e.g. 25S-009: 78,395 VINs x 2 struts = 156,790). Additive across campaigns, parts and as-of dates;
+        Total Parts Required sums it.'
+      data_type: NUMBER(38,0)
+      meta:
+        label: Total Qty Required
+        logical_type: count
+        semantic_role: measure
+        unit: units
+        aggregation: sum
+        additivity: additive
+        classification:
+          pii: none
+          sensitivity: internal
+        glossary_terms:
+        - Parts Requirement
+    - name: ESTIMATED_LEAD_TIME_DAYS
+      description: Estimated days to obtain the part for this campaign (7 to 30 in demo2). Average it
+        (Avg Estimated Lead Time Days), never sum it.
+      data_type: NUMBER(38,0)
+      meta:
+        label: Estimated Lead Time Days
+        logical_type: duration
+        semantic_role: measure
+        unit: days
+        aggregation: avg
+        additivity: non_additive
+        classification:
+          pii: none
+          sensitivity: internal
+        glossary_terms:
+        - Lead Time
+        range:
+          min: 7
+          max: 30
+  - name: FACT_PART_INVENTORY_SNAPSHOT
+    description: 'Monthly snapshot of each dealer''s stock of FSA parts: on hand, on order, allocated
+      to repairs, and days of supply, plus a stockout-risk flag (days of supply under 7). Snapshots run
+      monthly from 2023-01-01 to 2025-05-01. Quantities are balances: never add them across snapshot dates.
+      The latest snapshot (2025-05-01) holds only three parts: Strut Assembly Front, Catalytic Converter
+      and AC Compressor.'
+    meta:
+      label: Part Inventory Snapshot
+      role: fact
+      fact_type: periodic_snapshot
+      grain: one row per dealer x part x snapshot date (monthly, on the 1st)
+      business_purpose: Shows whether dealers have the parts to complete open FSA work and where stockouts
+        threaten throughput.
+      synonyms:
+      - dealer inventory
+      - stock levels
+      - parts on hand
+      natural_key:
+      - INVENTORY_SNAPSHOT_ID
+      time_column: SNAPSHOT_DATE_ID
+      refresh_cadence: static synthetic demo data, monthly snapshots 2023-01-01 to 2025-05-01
+      lineage:
+        source_file: Snowflake SE_DEMO_LIBRARY.AUTO_FSA.FACT_PART_INVENTORY_SNAPSHOT (no CSV in this bundle);
+          SML dataset datasets/FACT_PART_INVENTORY_SNAPSHOT.yml in the auto_fsa repo
+        generator: not in this bundle (the demo data generator was not shared with the SML repo)
+        method: 'Synthetic demo data for a fictional automotive OEM, loaded before the SML model was built.
+          Columns and types come from the SML dataset; values quoted here come from the deployed AtScale
+          model on demo2 (2026-11-26). Description written after the fact (2026-11-26 backfill): the SML
+          carries no descriptions, so it was written from the SML definition, the SE''s talk track and
+          NLQ docs, and answers from the deployed AtScale model on demo2.'
+      known_limitations:
+      - No declared primary key (the SML records none); the key named in natural_key has not been verified
+        unique.
+      - 'Row count unknown: no data or profile was available to this backfill.'
+      - 'No campaign key: inventory relates to campaigns only through PART_ID; in AtScale, inventory metrics
+        repeat their total on campaign rows.'
+      - The SML defines On Hand / On Order / Allocated / Stockout Risk Count as plain sums with no semi-additive
+        setting, so without a snapshot filter they add up all 29 snapshots.
+      example_questions:
+      - Which parts are at risk of stockout given current dealer inventory?
+      - What's our days-of-supply by part category in each region?
+      tags:
+      - fact
+      - inventory
+      - snapshot
+      derived_columns:
+      - name: IS_STOCKOUT_RISK
+        expression: CASE WHEN DAYS_OF_SUPPLY < 7 THEN 1 ELSE 0 END
+        description: 'SML calculated column: 1 when DAYS_OF_SUPPLY < 7, else 0. Stockout Risk Count sums
+          it, so the count is of dealer x part rows at risk; sum it within one snapshot only (517 on 2025-05-01).'
+    columns:
+    - name: INVENTORY_SNAPSHOT_ID
+      description: Surrogate key of the dealer x part x snapshot row.
+      data_type: NUMBER(38,0)
+      meta:
+        label: Inventory Snapshot ID
+        logical_type: identifier
+        semantic_role: key
+        classification:
+          pii: none
+          sensitivity: internal
+      data_tests:
+      - not_null
+      - unique
+    - name: DEALER_ID
+      description: Dealer holding the stock; joins to DIM_DEALER.DEALER_ID (Dealer dimension, shared with
+        the FSA vehicle fact).
+      data_type: NUMBER(38,0)
+      meta:
+        label: Dealer ID
+        logical_type: foreign_key
+        semantic_role: foreign_key
+        classification:
+          pii: none
+          sensitivity: internal
+      data_tests:
+      - relationships:
+          to: source('auto_fsa', 'DIM_DEALER')
+          field: DEALER_ID
+    - name: PART_ID
+      description: Part counted; joins to DIM_PART.PART_ID (Part dimension, shared with the requirement
+        fact) and through it to the supplier.
+      data_type: NUMBER(38,0)
+      meta:
+        label: Part ID
+        logical_type: foreign_key
+        semantic_role: foreign_key
+        classification:
+          pii: none
+          sensitivity: internal
+      data_tests:
+      - relationships:
+          to: source('auto_fsa', 'DIM_PART')
+          field: PART_ID
+    - name: SNAPSHOT_DATE_ID
+      description: 'Date of the snapshot (the 1st of each month); joins to DIM_DATE.DATE_ID as the Snapshot
+        Date role. Filter to one snapshot (latest: 2025-05-01) for any stock-level answer.'
+      data_type: NUMBER(38,0)
+      meta:
+        label: Snapshot Date ID
+        logical_type: foreign_key
+        semantic_role: foreign_key
+        classification:
+          pii: none
+          sensitivity: internal
+        glossary_terms:
+        - Role-Played Date
+      data_tests:
+      - relationships:
+          to: source('auto_fsa', 'DIM_DATE')
+          field: DATE_ID
+    - name: ON_HAND_QTY
+      description: 'Units of the part physically in stock at the dealer on the snapshot date. A balance:
+        sum across dealers and parts within one snapshot, never across snapshots (latest snapshot total
+        66,554; all snapshots summed 2,111,259).'
+      data_type: NUMBER(38,0)
+      meta:
+        label: On Hand Qty
+        logical_type: count
+        semantic_role: measure
+        unit: units
+        aggregation: sum
+        additivity: semi_additive
+        classification:
+          pii: none
+          sensitivity: internal
+        glossary_terms:
+        - On-Hand Inventory
+    - name: ON_ORDER_QTY
+      description: 'Units of the part ordered from the supplier and not yet received (incoming supply)
+        on the snapshot date. A balance: sum within one snapshot only (28,365 on 2025-05-01).'
+      data_type: NUMBER(38,0)
+      meta:
+        label: On Order Qty
+        logical_type: count
+        semantic_role: measure
+        unit: units
+        aggregation: sum
+        additivity: semi_additive
+        classification:
+          pii: none
+          sensitivity: internal
+        glossary_terms:
+        - On-Order Quantity
+    - name: ALLOCATED_QTY
+      description: 'Units of on-hand stock already committed to scheduled repairs on the snapshot date.
+        A balance: sum within one snapshot only (16,849 on 2025-05-01).'
+      data_type: NUMBER(38,0)
+      meta:
+        label: Allocated Qty
+        logical_type: count
+        semantic_role: measure
+        unit: units
+        aggregation: sum
+        additivity: semi_additive
+        classification:
+          pii: none
+          sensitivity: internal
+        glossary_terms:
+        - Allocated Quantity
+    - name: DAYS_OF_SUPPLY
+      description: How many days the dealer's stock of the part covers at the current usage rate, on the
+        snapshot date. Average it within one snapshot (Avg Days of Supply, 30.5 days on 2025-05-01); never
+        sum it. Under 7 days counts as stockout risk.
+      data_type: NUMBER(38,0)
+      meta:
+        label: Days of Supply
+        logical_type: duration
+        semantic_role: measure
+        unit: days
+        aggregation: avg
+        additivity: non_additive
+        classification:
+          pii: none
+          sensitivity: internal
+        glossary_terms:
+        - Days of Supply
+        - Stockout Risk

@@ -134,6 +134,8 @@ metrics:
   folder: FSA Completion
 - unique_name: Completion Rate
   folder: FSA Completion
+- unique_name: Outstanding VIN Count
+  folder: FSA Completion
 - unique_name: Total Parts Required
   folder: Parts Planning
 - unique_name: Avg Qty Per Vehicle
